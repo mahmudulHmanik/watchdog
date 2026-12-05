@@ -6,8 +6,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:watchdog/platform/app_dirs.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/player/domain/subtitle_style.dart';
 import 'package:watchdog/features/player/player_providers.dart';
@@ -77,10 +77,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (_disposed) return;
       String? cache;
       try {
-        // Kept as the whole cache dir: the session deletes picked-subtitle
-        // copies only when they are inside it, and the file picker copies to
-        // <cache>/file_picker. Its temp files are cleared on close (dispose).
-        cache = (await getTemporaryDirectory()).path;
+        // Kept as the whole app cache dir (never the shared system temp): the
+        // session deletes picked-subtitle copies only when they are inside it,
+        // and the Android file picker copies to <cache>/file_picker. Its temp
+        // files are cleared on close (dispose).
+        cache = (await appCacheDir()).path;
         _cacheDir = cache;
       } catch (_) {}
       if (_disposed) return;

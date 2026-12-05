@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart' show sha1;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
+import 'package:watchdog/platform/app_dirs.dart';
 import 'package:watchdog/platform/platform_api.dart' show kImageCacheDirName;
 
 /// Hard cap on cached images.
@@ -270,9 +270,7 @@ class ImageStore {
 /// `<cache dir>/image_cache`; null when the platform has no cache dir.
 Future<Directory?> defaultImageCacheDir() async {
   try {
-    return Directory(
-      '${(await getTemporaryDirectory()).path}/$kImageCacheDirName',
-    );
+    return Directory('${(await appCacheDir()).path}/$kImageCacheDirName');
   } catch (_) {
     return null;
   }

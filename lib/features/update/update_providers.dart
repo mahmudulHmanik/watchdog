@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../platform/app_dirs.dart';
 import 'apk_installer.dart';
 import 'update_cleanup.dart';
 import 'update_prefs.dart';
@@ -29,7 +30,7 @@ final apkInstallerProvider = Provider<ApkInstaller>(
 /// Where downloaded APKs live (the cache dir; exposed by file_paths.xml).
 final updateDirProvider = Provider<Future<Directory> Function()>(
   (ref) =>
-      () async => Directory('${(await getTemporaryDirectory()).path}/updates'),
+      () async => Directory('${(await appCacheDir()).path}/updates'),
 );
 
 /// Whether the app checks for updates by itself shortly after launch. Off by

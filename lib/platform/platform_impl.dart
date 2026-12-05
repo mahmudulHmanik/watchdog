@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../features/downloads/bd_backend.dart';
 import '../features/downloads/download_manager.dart';
+import 'app_dirs.dart';
 import 'external_player_android.dart';
 import 'external_player_linux.dart';
 import 'open_url.dart';
@@ -66,7 +67,7 @@ class PlatformApiImpl implements PlatformApi {
 
   static StorageOps _defaultStorage() => StorageOps(
     supportDir: getApplicationSupportDirectory,
-    cacheDir: getTemporaryDirectory,
+    cacheDir: appCacheDir,
     downloadDirs: () async => [
       Directory(await defaultDownloadDir()),
       if (Platform.isAndroid)
