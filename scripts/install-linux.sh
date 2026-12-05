@@ -40,7 +40,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     "$SHARE/icons/hicolor/256x256/apps/watchdog.png" \
     "$SHARE/icons/hicolor/scalable/apps/watchdog.svg"
   have update-desktop-database && update-desktop-database "$SHARE/applications" 2>/dev/null || true
-  say "watchdog removed. Its settings and index stay in ~/.local/share/dev.watchdog.watchdog (delete by hand if you want)."
+  say "watchdog removed. Its settings and index stay in ~/.local/share/dev.watchdog.watchdog, its cache in ~/.cache/dev.watchdog.watchdog (delete by hand if you want)."
   exit 0
 fi
 

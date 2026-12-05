@@ -19,3 +19,8 @@ Future<Directory> appCacheDir() =>
     defaultTargetPlatform == TargetPlatform.android
     ? getTemporaryDirectory()
     : getApplicationCacheDirectory();
+
+/// Where the Android file picker puts its copies of picked files
+/// (`<cache>/file_picker/<uuid>/<name>`, android_file_picker 2.2.1). Only files
+/// in here are ours to delete: the Linux picker hands back the user's own path.
+String pickerCopiesDir(String cacheDir) => '$cacheDir/file_picker';

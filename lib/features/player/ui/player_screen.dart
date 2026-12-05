@@ -77,16 +77,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (_disposed) return;
       String? cache;
       try {
-        // Kept as the whole app cache dir (never the shared system temp): the
-        // session deletes picked-subtitle copies only when they are inside it,
-        // and the Android file picker copies to <cache>/file_picker. Its temp
-        // files are cleared on close (dispose).
+        // The app's own cache dir (never the shared system temp). The player's
+        // temp files in it are cleared on close (dispose).
         cache = (await appCacheDir()).path;
         _cacheDir = cache;
       } catch (_) {}
       if (_disposed) return;
       final s = PlayerSession(
-        cacheDir: cache,
+        cacheDir: cache == null ? null : pickerCopiesDir(cache),
         repo: ref.read(repositoryProvider),
         settings: settings,
         playlist: widget.playlist,

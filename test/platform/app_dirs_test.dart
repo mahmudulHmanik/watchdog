@@ -97,6 +97,14 @@ void main() {
       expect(isInsideDir('$cache/file_picker/1/subs.srt', cache), isTrue);
     });
 
+    test('only the picker copies count as app-owned subtitles', () async {
+      // Linux hands back the user's own path, also from inside our cache.
+      final owned = pickerCopiesDir((await appCacheDir()).path);
+      expect(isInsideDir('$owned/1/subs.srt', owned), isTrue);
+      expect(isInsideDir('${paths.appCache}/mine.srt', owned), isFalse);
+      expect(isInsideDir('${paths.systemTemp}/mine.srt', owned), isFalse);
+    });
+
     test('closing the player leaves the system temp folder alone', () async {
       _cacheLayout(paths.systemTemp).forEach(_write);
       _cacheLayout(paths.appCache).forEach(_write);

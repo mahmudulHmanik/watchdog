@@ -154,9 +154,9 @@ class PlayerSession {
   final GraceTimerFactory? graceTimer;
   final PlayerSettings settings;
 
-  /// App cache dir: external subtitle copies made there (Android file picker)
-  /// are deleted when replaced / on file change / on dispose. Files outside
-  /// it are never deleted.
+  /// The Android file picker's copy folder (`pickerCopiesDir`): external
+  /// subtitle copies in it are deleted when replaced / on file change / on
+  /// dispose. Files outside it are never deleted.
   final String? cacheDir;
   final int countdownSeconds;
   final ValueNotifier<SessionState> state;
