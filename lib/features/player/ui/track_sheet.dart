@@ -3,16 +3,18 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' hide Playlist;
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/features/player/domain/subtitle_style.dart';
 import 'package:watchdog/features/player/domain/track_prefs.dart';
 import 'package:watchdog/features/player/player_session.dart';
 
 /// Audio / subtitle / video track picker, launched from the player. Sheet
 /// shape (Box top border / Rounded radius + handle) comes from the global
-/// bottomSheetTheme; the player route adds no theme of its own.
+/// bottomSheetTheme (dialogTheme on pointer platforms); the player route adds
+/// no theme of its own.
 Future<void> showTrackSheet(BuildContext context, PlayerSession session) =>
-    showModalBottomSheet<void>(
-      context: context,
+    showAdaptivePanel<void>(
+      context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => _ConnectedTrackSheet(session),
@@ -373,8 +375,8 @@ class _Radio extends StatelessWidget {
 Future<void> showSubtitleStyleSheet(
   BuildContext context,
   PlayerSession session,
-) => showModalBottomSheet<void>(
-  context: context,
+) => showAdaptivePanel<void>(
+  context,
   useSafeArea: true,
   builder: (_) => SubtitleStyleView(
     initial: session.subStyle.value,

@@ -13,6 +13,13 @@ import 'package:watchdog/features/browse/browse_providers.dart';
 import 'package:watchdog/features/player/domain/player_settings.dart';
 import 'package:watchdog/features/settings/settings_target.dart';
 import 'package:watchdog/features/settings/tmdb_ui_providers.dart';
+import 'package:watchdog/features/settings/ui/about_page.dart';
+import 'package:watchdog/features/settings/ui/appearance_page.dart';
+import 'package:watchdog/features/settings/ui/library_page.dart';
+import 'package:watchdog/features/settings/ui/playback_page.dart';
+import 'package:watchdog/features/settings/ui/settings_widgets.dart';
+import 'package:watchdog/features/settings/ui/tmdb_page.dart';
+import 'package:watchdog/features/settings/ui/updates_page.dart';
 import 'package:watchdog/tmdb/tmdb_client.dart';
 import 'package:watchdog/tmdb/tmdb_providers.dart';
 import 'package:watchdog/tmdb/tmdb_settings.dart';
@@ -31,7 +38,52 @@ const _groups = {
   'about': 'About',
 };
 
+const _pages = <String, Type>{
+  'appearance': AppearancePage,
+  'playback': PlaybackPage,
+  'library': LibraryPage,
+  'tmdb': TmdbPage,
+  'updates': UpdatesPage,
+  'about': AboutPage,
+};
+
 late FakeRepository repo;
+
+/// Taps a destination of whatever navigation the window has: bottom bar, rail
+/// or guide.
+Future<void> goTab(WidgetTester t, int tab, String label) async {
+  final guide = find.byKey(Key('guide-tab-$tab'));
+  if (guide.evaluate().isNotEmpty) {
+    await t.tap(guide);
+  } else {
+    final bar = find.byType(NavigationBar).evaluate().isNotEmpty
+        ? find.byType(NavigationBar)
+        : find.byType(NavigationRail);
+    await t.tap(find.descendant(of: bar, matching: find.text(label)));
+  }
+  await t.pumpAndSettle();
+}
+
+/// Drags the page of [group] to its end, so every block of the lazy list gets
+/// laid out.
+Future<void> walk(WidgetTester t, String group) async {
+  await t.drag(
+    find
+        .descendant(
+          of: find.byType(_pages[group]!),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+    const Offset(0, -3000),
+  );
+  await t.pumpAndSettle();
+  expect(t.takeException(), isNull, reason: 'page $group');
+}
+
+Finder heading(String group, {required bool appBar}) => find.descendant(
+  of: appBar ? find.byType(AppBar) : find.byType(_pages[group]!),
+  matching: find.text(_groups[group]!),
+);
 
 Future<ProviderContainer> boot(
   WidgetTester t, {
@@ -61,13 +113,7 @@ Future<ProviderContainer> boot(
     ),
   );
   await t.pumpAndSettle();
-  await t.tap(
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text('Settings'),
-    ),
-  );
-  await t.pumpAndSettle();
+  await goTab(t, tabSettings, 'Settings');
   return ProviderScope.containerOf(t.element(find.byType(WatchdogApp)));
 }
 
@@ -172,40 +218,68 @@ void main() {
   });
 
   for (final shape in ShapeMode.values) {
-    for (final (name, size) in [
-      ('phone 360', const Size(360, 740)),
-      ('wide', const Size(1400, 900)),
-    ]) {
-      testWidgets('every page opens, goes back, no overflow '
-          '(${shape.name}, $name)', (t) async {
-        await boot(t, size: size, shape: shape, key: fakeKey);
-        expect(t.takeException(), isNull);
-        for (final MapEntry(key: g, value: title) in _groups.entries) {
-          await openGroup(t, g);
-          expect(
-            find.descendant(
-              of: find.byType(AppBar),
-              matching: find.text(title),
-            ),
-            findsOneWidget,
-            reason: g,
-          );
-          // Walk the whole (lazy) page so every block gets laid out.
-          await t.drag(find.byType(Scrollable).first, const Offset(0, -3000));
-          await t.pumpAndSettle();
-          expect(t.takeException(), isNull, reason: 'page $g');
-          await goBack(t);
-          expect(find.byKey(const Key('settings-appearance')), findsOneWidget);
-        }
-        expect(t.takeException(), isNull);
-      });
-    }
+    testWidgets('every page opens, goes back, no overflow '
+        '(${shape.name}, phone 360)', (t) async {
+      await boot(t, shape: shape, key: fakeKey);
+      expect(t.takeException(), isNull);
+      for (final g in _groups.keys) {
+        await openGroup(t, g);
+        expect(heading(g, appBar: true), findsOneWidget, reason: g);
+        await walk(t, g);
+        await goBack(t);
+        expect(find.byKey(const Key('settings-appearance')), findsOneWidget);
+      }
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('every page opens, goes back, no overflow '
+        '(${shape.name}, narrow rail 900)', (t) async {
+      await boot(t, size: const Size(900, 800), shape: shape, key: fakeKey);
+      expect(t.takeException(), isNull);
+      for (final g in _groups.keys) {
+        await openGroup(t, g);
+        // A heading row; the shell has the back arrow.
+        expect(find.byType(AppBar), findsNothing, reason: g);
+        expect(heading(g, appBar: false), findsWidgets, reason: g);
+        await walk(t, g);
+        await goBack(t);
+        expect(find.byType(_pages[g]!), findsNothing, reason: g);
+        expect(find.byKey(const Key('settings-appearance')), findsOneWidget);
+      }
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('every page opens beside the list, no overflow '
+        '(${shape.name}, wide 1400)', (t) async {
+      await boot(t, size: const Size(1400, 900), shape: shape, key: fakeKey);
+      expect(t.takeException(), isNull);
+      for (final g in _groups.keys) {
+        await openGroup(t, g);
+        expect(find.byType(AppBar), findsNothing, reason: g);
+        expect(find.byType(BackButton), findsNothing, reason: g);
+        expect(heading(g, appBar: false), findsWidgets, reason: g);
+        await walk(t, g);
+        // The list stays beside the page.
+        expect(find.byKey(const Key('settings-appearance')), findsOneWidget);
+      }
+      expect(t.takeException(), isNull);
+    });
   }
 
-  testWidgets('wide window: content column is capped', (t) async {
+  testWidgets('wide window: list and page columns are capped', (t) async {
     await boot(t, size: const Size(1400, 900));
-    final w = t.getSize(find.byKey(const Key('settings-library'))).width;
-    expect(w, lessThanOrEqualTo(680));
+    expect(
+      t.getSize(find.byKey(const Key('settings-library'))).width,
+      lessThanOrEqualTo(280),
+    );
+    await openGroup(t, 'library');
+    final block = find
+        .descendant(
+          of: find.byType(LibraryPage),
+          matching: find.byType(SettingsBlock),
+        )
+        .first;
+    expect(t.getSize(block).width, lessThanOrEqualTo(680));
   });
 
   testWidgets('library page: destructive Clear index confirms first', (
@@ -294,13 +368,7 @@ void main() {
     t,
   ) async {
     final c = await boot(t);
-    await t.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Home'),
-      ),
-    );
-    await t.pumpAndSettle();
+    await goTab(t, tabHome, 'Home');
     // What the title screen's hint does: set the target, switch tab.
     c.read(settingsTargetProvider.notifier).open(SettingsPage.tmdb);
     c.read(navIndexProvider.notifier).go(tabSettings);
@@ -319,13 +387,7 @@ void main() {
 
   testWidgets('deep link end to end: title hint -> TMDB page', (t) async {
     final c = await boot(t);
-    await t.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Home'),
-      ),
-    );
-    await t.pumpAndSettle();
+    await goTab(t, tabHome, 'Home');
     await t.tap(find.text('A').first);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('tmdb-hint')));

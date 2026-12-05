@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,31 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:watchdog/features/update/release.dart';
 import 'package:watchdog/features/update/update_service.dart';
+
+/// Sends [opening] and then nothing, until the request is aborted.
+class _Stalled extends http.BaseClient {
+  _Stalled(this.opening);
+  final List<int> opening;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final body = StreamController<List<int>>()..add(opening);
+    unawaited(
+      (request as http.Abortable).abortTrigger?.then((_) {
+        body.addError(http.RequestAbortedException(request.url));
+        unawaited(body.close());
+      }),
+    );
+    return http.StreamedResponse(body.stream, 200);
+  }
+}
+
+/// Never answers, and cannot abort what is still connecting.
+class _NeverConnects extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      Completer<http.StreamedResponse>().future;
+}
 
 void main() {
   final bytes = List<int>.generate(5000, (i) => i % 251);
@@ -154,6 +180,48 @@ void main() {
         ),
       );
       expect(dir.listSync(), isEmpty);
+    });
+
+    Matcher cancelled() => throwsA(
+      isA<UpdateException>().having((e) => e.message, 'msg', 'Cancelled'),
+    );
+
+    test('cancel stops a stalled download at once', () async {
+      final c = CancelToken();
+      final started = Completer<void>();
+      final result = UpdateService(client: _Stalled(bytes.sublist(0, 100)))
+          .download(
+            release(),
+            dir,
+            cancel: c,
+            onProgress: (_, _) {
+              if (!started.isCompleted) started.complete();
+            },
+          );
+      final check = expectLater(result, cancelled());
+      await started.future;
+      c.cancel();
+      // Well inside the 30 s stall limit.
+      await check.timeout(const Duration(seconds: 5));
+      expect(dir.listSync(), isEmpty);
+    });
+
+    test('cancel works while still connecting', () async {
+      final c = CancelToken();
+      final result = UpdateService(client: _NeverConnects())
+          .download(release(), dir, cancel: c);
+      final check = expectLater(result, cancelled());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      c.cancel();
+      c.cancel(); // a second press is harmless
+      await check.timeout(const Duration(seconds: 5));
+      expect(dir.listSync(), isEmpty);
+    });
+
+    test('a token that is never cancelled changes nothing', () async {
+      final f = await UpdateService(client: serve(bytes))
+          .download(release(), dir, cancel: CancelToken());
+      expect(f.readAsBytesSync(), bytes);
     });
 
     test('a verified earlier download is reused without a request', () async {

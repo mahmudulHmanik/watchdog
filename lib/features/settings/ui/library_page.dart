@@ -18,6 +18,9 @@ class LibraryPage extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        constraints: settingsDialogSize,
+        // Small windows at large text: title and warning scroll together.
+        scrollable: true,
         title: const Text('Clear index?'),
         content: const Text(
           'Removes all indexed titles, including their TMDB details and any '
@@ -56,14 +59,14 @@ class LibraryPage extends ConsumerWidget {
         SettingsBlock(
           title: 'INDEX',
           children: [
-            ListTile(
-              title: const Text('Last indexed'),
-              trailing: Text(last == null ? 'never' : formatTime(last)),
+            SettingsValueTile(
+              title: 'Last indexed',
+              value: last == null ? 'never' : formatTime(last),
             ),
             if (counts != null)
-              ListTile(
-                title: const Text('Library'),
-                trailing: Text('${counts.titles} titles'),
+              SettingsValueTile(
+                title: 'Library',
+                value: '${counts.titles} titles',
               ),
             if (indexShown)
               const Padding(padding: settingsPad, child: IndexProgress()),

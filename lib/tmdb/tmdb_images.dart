@@ -9,6 +9,9 @@ enum TmdbImageSize {
   /// Small poster for lists.
   poster('w185'),
 
+  /// Poster for large grid cards.
+  posterCard('w342'),
+
   /// Poster on the title screen.
   posterLarge('w500'),
 

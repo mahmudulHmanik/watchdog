@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/ui/title_tile.dart' show Poster;
 import 'package:watchdog/features/search/search_providers.dart'
@@ -16,10 +17,11 @@ import 'file_actions_sheet.dart' show showToast;
 
 /// "Fix match" / "Find on TMDB": search TMDB by hand and pick the right entry.
 Future<void> showTmdbMatchSheet(BuildContext context, MediaTitle t) =>
-    showModalBottomSheet<void>(
-      context: context,
+    showAdaptivePanel<void>(
+      context,
       isScrollControlled: true,
       useSafeArea: true,
+      maxWidth: 640,
       builder: (_) => _MatchSheet(t),
     );
 

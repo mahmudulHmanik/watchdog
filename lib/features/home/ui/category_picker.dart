@@ -1,74 +1,29 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
+import 'package:watchdog/core/ui/hover_frame.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
+import 'package:watchdog/features/home/home_filter.dart';
 
-/// "Category: All v" dropdown button for Home; opens [showCategorySheet].
-class CategoryButton extends ConsumerWidget {
-  const CategoryButton({super.key});
+/// Selection value while a kind chip is on: neither "All" nor a category.
+const _noRow = -1;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
-    final cat = ref.watch(selectedCategoryProvider);
-    final cats = ref.watch(categoriesProvider).value ?? const <Category>[];
-    final name = cats.where((c) => c.id == cat).firstOrNull?.name;
-    final r = t.box ? 0.0 : 999.0;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: InkWell(
-          key: const Key('home-category'),
-          onTap: () => showCategorySheet(context, ref),
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.only(left: 14, right: 8),
-            decoration: name != null ? t.selected(r: r) : t.plain(r: r),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    'Category: ${name ?? 'All'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: name != null
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: name != null ? t.accent : null,
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.keyboard_arrow_down,
-                  size: 18,
-                  color: name != null ? t.accent : null,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// The searchable category list; picking one selects its Home chip.
 Future<void> showCategorySheet(BuildContext context, WidgetRef ref) async {
   final cats = [...?ref.read(categoriesProvider).value]
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  final pick = await showModalBottomSheet<(int?,)>(
-    context: context,
+  final selected = ref.read(homeKindProvider) == null
+      ? ref.read(selectedCategoryProvider)
+      : _noRow;
+  final pick = await showAdaptivePanel<(int?,)>(
+    context,
     isScrollControlled: true,
-    builder: (_) => CategorySheet(
-      categories: cats,
-      selected: ref.read(selectedCategoryProvider),
-    ),
+    builder: (_) => CategorySheet(categories: cats, selected: selected),
   );
-  if (pick != null) ref.read(selectedCategoryProvider.notifier).set(pick.$1);
+  if (pick != null && context.mounted) pickHomeChip(ref, categoryId: pick.$1);
 }
 
 /// Searchable, scrollable list: "All" first, then categories (A-Z) with
@@ -89,15 +44,21 @@ class CategorySheet extends StatefulWidget {
 class _CategorySheetState extends State<CategorySheet> {
   String _q = '';
 
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
+  /// "All" (null) and the categories matching the search.
+  List<Category?> get _matches {
     final q = _q.trim().toLowerCase();
-    final items = [
+    return [
       if (q.isEmpty || 'all'.contains(q)) null,
       for (final c in widget.categories)
         if (q.isEmpty || c.name.toLowerCase().contains(q)) c,
     ];
+  }
+
+  void _pick(int? id) => Navigator.pop(context, (id,));
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _matches;
     final h = MediaQuery.sizeOf(context).height;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -111,7 +72,13 @@ class _CategorySheetState extends State<CategorySheet> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: TextField(
                   key: const Key('category-search'),
+                  // With a keyboard: type at once, Enter takes the first match.
+                  autofocus: isPointer(context),
                   onChanged: (v) => setState(() => _q = v),
+                  onSubmitted: (_) {
+                    final found = _matches;
+                    if (found.isNotEmpty) _pick(found.first?.id);
+                  },
                   decoration: const InputDecoration(
                     hintText: 'Search categories',
                     prefixIcon: Icon(Icons.search),
@@ -129,64 +96,91 @@ class _CategorySheetState extends State<CategorySheet> {
                         shrinkWrap: true,
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         itemCount: items.length,
-                        itemBuilder: (ctx, i) {
+                        itemBuilder: (_, i) {
                           final c = items[i];
-                          final on = c?.id == widget.selected;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 4),
-                            child: InkWell(
+                            child: _CategoryRow(
                               key: Key('category-${c?.id ?? 'all'}'),
-                              onTap: () => Navigator.pop(context, (c?.id,)),
-                              child: Container(
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                decoration: on
-                                    ? t.selected()
-                                    : const BoxDecoration(),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        c?.name ?? 'All',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontWeight: on
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
-                                          color: on ? t.accent : null,
-                                        ),
-                                      ),
-                                    ),
-                                    if (c != null)
-                                      Text(
-                                        '${c.titleCount}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        ),
-                                      ),
-                                    if (on) ...[
-                                      const SizedBox(width: 8),
-                                      Icon(
-                                        Icons.check,
-                                        size: 18,
-                                        color: t.accent,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
+                              category: c,
+                              selected: c?.id == widget.selected,
+                              onTap: () => _pick(c?.id),
                             ),
                           );
                         },
                       ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CategoryRow extends StatelessWidget {
+  const _CategoryRow({
+    super.key,
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+
+  /// Null is "All".
+  final Category? category;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = category;
+    return MergeSemantics(
+      child: HoverFrame(
+        onTap: onTap,
+        builder: (context, hovered, focused) => Semantics(
+          selected: selected,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: selected
+                ? t.selected()
+                : BoxDecoration(
+                    color: hovered ? t.hi : null,
+                    borderRadius: t.radius(),
+                    // As wide as the selected border, so rows never shift.
+                    border: Border.all(
+                      color: focused ? t.accent : Colors.transparent,
+                      width: t.box ? 2 : 1,
+                    ),
+                  ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    c?.name ?? 'All',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: selected ? t.accent : null,
+                    ),
+                  ),
+                ),
+                if (c != null)
+                  Text(
+                    '${c.titleCount}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                if (selected) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check, size: 18, color: t.accent),
+                ],
+              ],
+            ),
           ),
         ),
       ),

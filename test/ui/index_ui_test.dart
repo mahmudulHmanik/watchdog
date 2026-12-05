@@ -480,12 +480,45 @@ void main() {
     });
   }
 
-  testWidgets('wide window renders banner, card and sheet', (tester) async {
-    final (svc, _) = await boot(tester, running(), size: const Size(1400, 900));
-    await tester.tap(find.byKey(const Key('index-banner')));
+  // On wide windows the shell's top bar carries the progress, not Home.
+  testWidgets('wide window: progress chip and its sheet, no banner', (
+    tester,
+  ) async {
+    await boot(
+      tester,
+      running(),
+      repo: FakeRepository(titles: [mkTitle(1, 'Alpha')]),
+      size: const Size(1400, 900),
+    );
+    expect(find.byKey(const Key('index-banner')), findsNothing);
+    await tester.tap(find.byKey(const Key('index-chip')));
     await settle(tester);
     expect(find.byKey(const Key('index-sheet-title')), findsOneWidget);
     expect(tester.takeException(), isNull);
-    svc.emit(running(usable: false, written: 0));
+  });
+
+  testWidgets('wide window: setup state, then the off-BDIX card', (
+    tester,
+  ) async {
+    final (svc, _) = await boot(
+      tester,
+      running(usable: false, written: 0),
+      size: const Size(1400, 900),
+    );
+    expect(find.byKey(const Key('library-setup')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await emit(
+      tester,
+      svc,
+      const IndexState(
+        phase: IndexPhase.failed,
+        offBdix: true,
+        hasUsableData: true,
+        outcome: IndexOutcome.offBdix,
+      ),
+    );
+    expect(find.byKey(const Key('index-offline')), findsOneWidget);
+    expect(find.byKey(const Key('index-banner')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

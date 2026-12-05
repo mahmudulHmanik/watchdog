@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/features/player/domain/player_settings.dart';
 import 'package:watchdog/features/player/domain/track_prefs.dart';
 import 'package:watchdog/features/player/player_providers.dart';
@@ -19,8 +21,10 @@ class PlaybackPage extends ConsumerWidget {
 
   Future<void> _pickAudio(BuildContext context, WidgetRef ref) async {
     final cur = ref.read(preferredAudioProvider);
-    final pick = await showModalBottomSheet<(String?,)>(
-      context: context,
+    // With a mouse and keyboard the dialog opens on the current choice.
+    final keys = isPointer(context);
+    final pick = await showAdaptivePanel<(String?,)>(
+      context,
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
@@ -35,12 +39,14 @@ class PlaybackPage extends ConsumerWidget {
             ListTile(
               title: const Text('No preference'),
               selected: cur == null,
+              autofocus: keys && cur == null,
               onTap: () => Navigator.pop(ctx, (null,)),
             ),
             for (final (code, label) in preferredLanguageChoices)
               ListTile(
                 title: Text(label),
                 selected: cur == code,
+                autofocus: keys && cur == code,
                 onTap: () => Navigator.pop(ctx, (code,)),
               ),
           ],
@@ -66,10 +72,10 @@ class PlaybackPage extends ConsumerWidget {
         SettingsBlock(
           title: 'EXTERNAL PLAYER',
           children: [
-            ListTile(
-              key: const Key('external-player'),
-              title: const Text('External player'),
-              trailing: Text(ask ? 'Ask every time' : 'Last used'),
+            SettingsValueTile(
+              tileKey: const Key('external-player'),
+              title: 'External player',
+              value: ask ? 'Ask every time' : 'Last used',
               onTap: () =>
                   ref.read(themeSettingsProvider.notifier).setAskExternal(!ask),
             ),
@@ -78,10 +84,10 @@ class PlaybackPage extends ConsumerWidget {
         SettingsBlock(
           title: 'AUDIO',
           children: [
-            ListTile(
-              key: const Key('preferred-audio'),
-              title: const Text('Preferred audio'),
-              trailing: Text(preferredAudioLabel(audio)),
+            SettingsValueTile(
+              tileKey: const Key('preferred-audio'),
+              title: 'Preferred audio',
+              value: preferredAudioLabel(audio),
               onTap: () => _pickAudio(context, ref),
             ),
           ],
@@ -89,27 +95,29 @@ class PlaybackPage extends ConsumerWidget {
         SettingsBlock(
           title: 'VIDEO',
           children: [
-            ListTile(
-              key: const Key('hwdec'),
-              title: const Text('Hardware decoding'),
+            SettingsValueTile(
+              tileKey: const Key('hwdec'),
+              title: 'Hardware decoding',
               subtitle: hw.autoOff
                   ? const Text(
                       'Switched off automatically on this phone after a '
                       'decoder error',
                     )
                   : null,
-              trailing: Text(hwOff ? 'Off (software)' : 'Auto'),
+              value: hwOff ? 'Off (software)' : 'Auto',
               onTap: () => ref
                   .read(playerSettingsProvider.notifier)
                   .setHwdec(hwOff ? HwdecMode.auto : HwdecMode.off),
             ),
             if (hw.autoOff)
-              ListTile(
-                key: const Key('hwdec-retry'),
-                leading: const Icon(Icons.refresh),
-                title: const Text('Try hardware again'),
-                onTap: () =>
-                    ref.read(playerSettingsProvider.notifier).resetHwdec(),
+              SettingsFocusRing(
+                child: ListTile(
+                  key: const Key('hwdec-retry'),
+                  leading: const Icon(Icons.refresh),
+                  title: const Text('Try hardware again'),
+                  onTap: () =>
+                      ref.read(playerSettingsProvider.notifier).resetHwdec(),
+                ),
               ),
           ],
         ),

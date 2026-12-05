@@ -23,6 +23,12 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
+  // The smallest size the layouts are built for. A tiling compositor may still
+  // give the window less.
+  GdkGeometry min_size = {};
+  min_size.min_width = 360;
+  min_size.min_height = 480;
+  gtk_window_set_geometry_hints(window, nullptr, &min_size, GDK_HINT_MIN_SIZE);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and

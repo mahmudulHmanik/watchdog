@@ -24,10 +24,17 @@ class _DigestSink implements Sink<Digest> {
   void close() {}
 }
 
-/// Cooperative cancel flag for [UpdateService.download].
+/// Cancels an [UpdateService.download], also while it waits for the network.
 class CancelToken {
-  bool cancelled = false;
-  void cancel() => cancelled = true;
+  final _cancelled = Completer<void>();
+  bool get cancelled => _cancelled.isCompleted;
+
+  /// Completes on [cancel].
+  Future<void> get whenCancelled => _cancelled.future;
+
+  void cancel() {
+    if (!_cancelled.isCompleted) _cancelled.complete();
+  }
 }
 
 /// File name an update APK is stored under in the update dir.
@@ -207,11 +214,26 @@ class UpdateService {
     final part = File('${done.path}.part');
     if (part.existsSync()) part.deleteSync();
 
-    final req = http.Request('GET', Uri.parse(url))
-      ..headers['User-Agent'] = _headers['User-Agent']!;
+    // The trigger drops the connection, so a stalled download stops at once.
+    final req = http.AbortableRequest(
+      'GET',
+      Uri.parse(url),
+      abortTrigger: cancel?.whenCancelled,
+    )..headers['User-Agent'] = _headers['User-Agent']!;
     final http.StreamedResponse res;
     try {
-      res = await _client.send(req).timeout(const Duration(seconds: 30));
+      final sent = _client.send(req).timeout(const Duration(seconds: 30));
+      // Still connecting: there is nothing to drop yet, so stop waiting.
+      res = cancel == null
+          ? await sent
+          : await Future.any([
+              sent,
+              cancel.whenCancelled.then(
+                (_) => throw const UpdateException('Cancelled'),
+              ),
+            ]);
+    } on http.RequestAbortedException {
+      throw const UpdateException('Cancelled');
     } on TimeoutException {
       throw const UpdateException('Download did not start in time');
     } on SocketException {
@@ -247,6 +269,9 @@ class UpdateService {
       throw const UpdateException('Download stalled');
     } catch (e) {
       await _drop(sink, part);
+      if (cancel?.cancelled ?? false) {
+        throw const UpdateException('Cancelled');
+      }
       if (e is UpdateException) rethrow;
       throw UpdateException('Download failed: $e');
     }

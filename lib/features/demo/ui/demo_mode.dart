@@ -2,9 +2,11 @@
 /// with `WATCHDOG_DEMO=<screen>` in a non-release build.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
@@ -21,6 +23,7 @@ import 'package:watchdog/features/index/index_providers.dart';
 import 'package:watchdog/features/search/search_providers.dart';
 import 'package:watchdog/features/search/ui/facet_sheet.dart';
 import 'package:watchdog/features/settings/settings_target.dart';
+import 'package:watchdog/features/shell/shell_nav.dart';
 import 'package:watchdog/features/title/ui/file_actions_sheet.dart';
 import 'package:watchdog/features/title/ui/title_screen.dart';
 import 'package:watchdog/platform/platform_api.dart';
@@ -230,6 +233,21 @@ Future<void> _seed(DriftRepository repo) async {
   }
 }
 
+/// A title page inside the shell, where tapping a title would put it.
+void _open(WidgetRef ref, int titleId) {
+  unawaited(
+    ref
+        .read(shellNavProvider)
+        .content
+        .currentState
+        ?.push(
+          MaterialPageRoute<void>(
+            builder: (_) => TitleScreen(titleId: titleId),
+          ),
+        ),
+  );
+}
+
 class DemoSetup {
   DemoSetup(this.overrides, this.onReady);
   final List<Override> overrides;
@@ -366,15 +384,11 @@ Future<DemoSetup> buildDemo(String screen) async {
             ),
           );
           if (!context.mounted) return;
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => TitleScreen(titleId: t.id)),
-          );
+          _open(ref, t.id);
         case 'series' || 'actions':
           final t = (await repo.search('Undertow')).first;
           if (!context.mounted) return;
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => TitleScreen(titleId: t.id)),
-          );
+          _open(ref, t.id);
           if (screen == 'actions') {
             await Future<void>.delayed(const Duration(milliseconds: 800));
             final seasons = await repo.seasons(t.id);

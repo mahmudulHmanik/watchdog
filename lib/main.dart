@@ -9,6 +9,7 @@ import 'app.dart';
 import 'core/theme/font_licenses.dart';
 import 'core/theme/theme_providers.dart';
 import 'core/theme/theme_store.dart';
+import 'core/ui_prefs.dart';
 import 'data/database.dart';
 import 'data/drift_repository.dart';
 import 'data/repository.dart';
@@ -48,6 +49,9 @@ Future<void> main() async {
         repositoryProvider.overrideWithValue(repo),
         themeStoreProvider.overrideWithValue(themeStore),
         initialThemeProvider.overrideWithValue(theme),
+        uiPrefsStoreProvider.overrideWithValue(
+          FileUiPrefsStore(File('${dir.path}/ui_prefs.json')),
+        ),
         tmdbSettingsStoreProvider.overrideWithValue(
           FileTmdbSettingsStore.platform(dir),
         ),

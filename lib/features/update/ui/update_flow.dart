@@ -14,6 +14,9 @@ import '../update_cleanup.dart';
 import '../update_providers.dart';
 import '../update_service.dart';
 
+/// Keeps the update dialogs from stretching across a wide window.
+const _dialogSize = BoxConstraints(minWidth: 280, maxWidth: 560);
+
 /// Looks for a newer release and, if there is one, offers to install it.
 ///
 /// [manual] (Settings button) always reports the outcome; the automatic
@@ -62,24 +65,26 @@ Future<void> _offer(BuildContext context, WidgetRef ref, ReleaseInfo r) async {
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      constraints: _dialogSize,
+      // Small windows at large text sizes: title and notes scroll together.
+      scrollable: true,
       title: Text('Update available: v${r.version}'),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'You have v$appVersion'
-                '${r.apkSize == null ? '' : ' · download ${formatSizeKb((r.apkSize! / 1024).round())}'}',
-              ),
-              if (r.notes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(r.notes, style: const TextStyle(fontSize: 13)),
-              ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'You have v$appVersion'
+              // The APK size means nothing where only the page is opened.
+              '${!canInstallHere || r.apkSize == null ? '' : ' · download ${formatSizeKb((r.apkSize! / 1024).round())}'}',
+            ),
+            if (r.notes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(r.notes, style: const TextStyle(fontSize: 13)),
             ],
-          ),
+          ],
         ),
       ),
       actions: [
@@ -109,18 +114,26 @@ Future<void> _downloadAndInstall(
 ) async {
   final service = ref.read(updateServiceProvider);
   final installer = ref.read(apkInstallerProvider);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
   final dir = await ref.read(updateDirProvider)();
   if (!context.mounted) return;
   final cancel = CancelToken();
   final progress = ValueNotifier<(int, int)>((0, r.apkSize ?? -1));
   final started = Stopwatch()..start();
 
-  // Progress dialog (not awaited: it is closed when the download ends).
-  unawaited(
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
+  // Progress dialog (not awaited: it is closed when the download ends). Back
+  // must not dismiss it, only Cancel does; it is held as a route so that
+  // closing it can never pop the page underneath instead.
+  final dialog = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    themes: themes,
+    builder: (ctx) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        constraints: _dialogSize,
+        scrollable: true,
         title: Text('Downloading v${r.version}'),
         content: ValueListenableBuilder<(int, int)>(
           valueListenable: progress,
@@ -152,6 +165,7 @@ Future<void> _downloadAndInstall(
       ),
     ),
   );
+  unawaited(navigator.push(dialog));
 
   File? apk;
   String? error;
@@ -164,9 +178,11 @@ Future<void> _downloadAndInstall(
     );
   } on UpdateException catch (e) {
     error = e.message;
+  } catch (_) {
+    // A failed TLS handshake, a full disk: the dialog has to close all the same.
   }
   progress.dispose();
-  if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+  if (dialog.isActive) navigator.removeRoute(dialog);
   if (!context.mounted) return;
   if (apk == null) {
     if (error != 'Cancelled') {
@@ -180,6 +196,8 @@ Future<void> _downloadAndInstall(
     final open = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        constraints: _dialogSize,
+        scrollable: true,
         title: const Text('Allow installing updates'),
         content: const Text(
           'Android needs your OK before watchdog can install its own update. '

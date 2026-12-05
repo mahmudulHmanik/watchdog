@@ -21,8 +21,20 @@ class StorageBlock extends ConsumerStatefulWidget {
   ConsumerState<StorageBlock> createState() => _StorageBlockState();
 }
 
-class _StorageBlockState extends ConsumerState<StorageBlock> {
+class _StorageBlockState extends ConsumerState<StorageBlock>
+    with AutomaticKeepAliveClientMixin {
   String? _busy;
+  bool _asking = false;
+
+  /// While a confirmation or a clear action is running, the block must not be
+  /// dropped by the lazy list (a resize can scroll it far out of view).
+  @override
+  bool get wantKeepAlive => _asking || _busy != null;
+
+  void _set(VoidCallback change) {
+    setState(change);
+    updateKeepAlive();
+  }
 
   @override
   void initState() {
@@ -38,7 +50,7 @@ class _StorageBlockState extends ConsumerState<StorageBlock> {
     String done,
     Future<void> Function(PlatformApi) f,
   ) async {
-    setState(() => _busy = key);
+    _set(() => _busy = key);
     try {
       await f(ref.read(platformApiProvider));
       ref.invalidate(storageUsageProvider);
@@ -46,14 +58,17 @@ class _StorageBlockState extends ConsumerState<StorageBlock> {
     } catch (e) {
       if (mounted) showToast(context, 'Failed: $e', error: true);
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) _set(() => _busy = null);
     }
   }
 
   Future<void> _deleteDownloads(int? size) async {
+    _set(() => _asking = true);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        constraints: settingsDialogSize,
+        scrollable: true,
         title: const Text('Delete all downloads?'),
         content: Text(
           '${size == null ? 'All' : 'About ${formatBytes(size)} of'} '
@@ -74,7 +89,9 @@ class _StorageBlockState extends ConsumerState<StorageBlock> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (!mounted) return;
+    _set(() => _asking = false);
+    if (ok != true) return;
     await _run('downloads', 'Downloads deleted', (p) async {
       await p.deleteAllDownloads();
       ref.invalidate(downloadsProvider);
@@ -83,25 +100,25 @@ class _StorageBlockState extends ConsumerState<StorageBlock> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final usage = ref.watch(storageUsageProvider);
     final u = usage.value;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final err = context.tokens.palette.error;
     final busy = _busy != null;
 
-    Widget row(String key, String title, int? bytes, {String? sub}) => ListTile(
-      key: Key('storage-$key'),
-      title: Text(title),
-      subtitle: sub == null ? null : Text(sub),
-      trailing: Text(
-        bytes != null
-            ? formatBytes(bytes)
-            : usage.hasError
-            ? 'n/a'
-            : '…',
-        style: TextStyle(color: muted),
-      ),
-    );
+    Widget row(String key, String title, int? bytes, {String? sub}) =>
+        SettingsValueTile(
+          tileKey: Key('storage-$key'),
+          title: title,
+          subtitle: sub == null ? null : Text(sub),
+          value: bytes != null
+              ? formatBytes(bytes)
+              : usage.hasError
+              ? 'n/a'
+              : '…',
+          valueStyle: TextStyle(color: muted),
+        );
 
     return SettingsBlock(
       title: 'STORAGE',
@@ -115,21 +132,17 @@ class _StorageBlockState extends ConsumerState<StorageBlock> {
         ),
         row('player', 'Player cache', u?.playerCacheBytes),
         row('downloads', 'Downloads', u?.downloadsBytes),
-        ListTile(
-          key: const Key('storage-total'),
-          title: const Text(
-            'Total',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+        SettingsValueTile(
+          tileKey: const Key('storage-total'),
+          title: 'Total',
+          titleStyle: const TextStyle(fontWeight: FontWeight.w700),
           subtitle: u?.freeBytes == null
               ? null
               : Text('${formatBytes(u!.freeBytes!)} free on device'),
-          trailing: Text(
-            u == null
-                ? (usage.hasError ? 'n/a' : '…')
-                : formatBytes(u.totalBytes),
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
+          value: u == null
+              ? (usage.hasError ? 'n/a' : '…')
+              : formatBytes(u.totalBytes),
+          valueStyle: const TextStyle(fontWeight: FontWeight.w700),
         ),
         Padding(
           padding: settingsPad,

@@ -29,6 +29,10 @@ Future<(FakeRepository, FakePlatform)> boot(
   return (repo, platform);
 }
 
+/// Home's chip `chip-<id>` is the chosen one.
+bool chipSelected(WidgetTester t, String id) =>
+    t.widget<ChoiceChip>(find.byKey(Key('chip-$id'))).selected;
+
 Future<void> tapNav(WidgetTester t, String label) async {
   await t.tap(
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
@@ -61,12 +65,13 @@ void main() {
     );
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
-    expect(find.text('Category: All'), findsOneWidget);
+    expect(chipSelected(tester, 'all'), isTrue);
     await tester.tap(find.byKey(const Key('home-category')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('category-2')));
     await tester.pumpAndSettle();
-    expect(find.text('Category: Hindi'), findsOneWidget);
+    expect(chipSelected(tester, 'category-2'), isTrue);
+    expect(chipSelected(tester, 'all'), isFalse);
     expect(find.text('Alpha'), findsNothing);
     expect(find.text('Beta'), findsOneWidget);
   });
@@ -95,12 +100,14 @@ void main() {
     expect(find.byKey(const Key('category-all')), findsNothing);
     await tester.tap(find.byKey(const Key('category-60')));
     await tester.pumpAndSettle();
-    expect(find.text('Category: Cat 60'), findsOneWidget);
+    expect(chipSelected(tester, 'category-60'), isTrue);
+    expect(chipSelected(tester, 'all'), isFalse);
     await tester.tap(find.byKey(const Key('home-category')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('category-all')));
     await tester.pumpAndSettle();
-    expect(find.text('Category: All'), findsOneWidget);
+    expect(chipSelected(tester, 'all'), isTrue);
+    expect(chipSelected(tester, 'category-60'), isFalse);
   });
 
   testWidgets('search filters by debounced query', (tester) async {

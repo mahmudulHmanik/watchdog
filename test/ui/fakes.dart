@@ -76,9 +76,30 @@ class FakeRepository implements Repository {
           (!f.hasYearFilter ||
               f.years.contains(t.year) ||
               f.yearRanges.any((r) => t.year != null && r.contains(t.year!))) &&
-          (f.qualities.isEmpty || f.qualities.contains(t.quality)))
+          (f.qualities.isEmpty || f.qualities.contains(t.quality)) &&
+          (f.kind == null || t.kind == f.kind) &&
+          (f.genreIds.isEmpty ||
+              (tmdbData[t.id]?.genres.any((g) => f.genreIds.contains(g.id)) ??
+                  false)))
         t,
   ];
+
+  /// Same orders as the real repository.
+  static int _compare(MediaTitle a, MediaTitle b, BrowseSort s) {
+    final name = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    final byName = name != 0 ? name : a.id.compareTo(b.id);
+    switch (s) {
+      case BrowseSort.nameAsc:
+        return byName;
+      case BrowseSort.yearDesc:
+        // Newest first, unknown years last.
+        final y = (b.year ?? -1).compareTo(a.year ?? -1);
+        return y != 0 ? y : byName;
+      case BrowseSort.recentlyAdded:
+        final d = b.addedAt.compareTo(a.addedAt);
+        return d != 0 ? d : b.id.compareTo(a.id);
+    }
+  }
 
   List<T> _page<T>(List<T> l, int o, int n) => l.skip(o).take(n).toList();
 
@@ -181,7 +202,14 @@ class FakeRepository implements Repository {
     BrowseFilter filter, {
     int offset = 0,
     int limit = 50,
-  }) async => _page(_filtered(filter), offset, limit);
+  }) async => _page(
+    _filtered(filter)..sort((a, b) => _compare(a, b, filter.sort)),
+    offset,
+    limit,
+  );
+  @override
+  Future<int> countTitles([BrowseFilter filter = const BrowseFilter()]) async =>
+      _filtered(filter).length;
   @override
   Future<List<MediaTitle>> search(
     String query, {
@@ -425,9 +453,17 @@ List<Override> testOverrides(
   indexBootstrapProvider.overrideWith((ref) async {}),
 ];
 
-/// Tall viewport so lazy lists/grids build everything in tests.
-void useTallView(WidgetTester tester) {
-  tester.view.physicalSize = const Size(800, 1800);
+/// Tall viewport so lazy lists/grids build everything in tests. Narrow enough
+/// to stay on the compact (bottom bar) layout.
+void useTallView(WidgetTester tester) =>
+    _useView(tester, const Size(600, 1800));
+
+/// A phone in portrait.
+void usePhoneView(WidgetTester tester) =>
+    _useView(tester, const Size(400, 800));
+
+void _useView(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }

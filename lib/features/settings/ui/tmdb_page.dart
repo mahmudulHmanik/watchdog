@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/data/models.dart' show TmdbProgress;
 import 'package:watchdog/data/repository.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
@@ -177,34 +179,44 @@ class _KeyBlockState extends ConsumerState<_KeyBlock> {
                     color: hasKey ? t.palette.ok : muted,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    hasKey ? 'Key saved' : 'No key saved',
-                    key: const Key('tmdb-key-status'),
+                  Flexible(
+                    child: Text(
+                      hasKey ? 'Key saved' : 'No key saved',
+                      key: const Key('tmdb-key-status'),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              TextField(
-                key: const Key('tmdb-key-field'),
-                controller: _ctl,
-                obscureText: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                onSubmitted: (_) => _save(),
-                onChanged: (_) {
-                  if (_keyError != null) setState(() => _keyError = null);
+              // The shell leaves Esc to a focused field: it lets go of it,
+              // and the next Esc goes back.
+              CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape): () =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                 },
-                decoration: InputDecoration(
-                  labelText: hasKey
-                      ? 'Replace key'
-                      : 'API key or read access token',
-                  errorText: _keyError,
-                  errorMaxLines: 3,
-                  suffixIcon: IconButton(
-                    key: const Key('tmdb-paste'),
-                    tooltip: 'Paste',
-                    icon: const Icon(Icons.content_paste),
-                    onPressed: _paste,
+                child: TextField(
+                  key: const Key('tmdb-key-field'),
+                  controller: _ctl,
+                  obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  onSubmitted: (_) => _save(),
+                  onChanged: (_) {
+                    if (_keyError != null) setState(() => _keyError = null);
+                  },
+                  decoration: InputDecoration(
+                    labelText: hasKey
+                        ? 'Replace key'
+                        : 'API key or read access token',
+                    errorText: _keyError,
+                    errorMaxLines: 3,
+                    suffixIcon: IconButton(
+                      key: const Key('tmdb-paste'),
+                      tooltip: 'Paste',
+                      icon: const Icon(Icons.content_paste),
+                      onPressed: _paste,
+                    ),
                   ),
                 ),
               ),
@@ -294,13 +306,14 @@ class _FetchingBlock extends ConsumerWidget {
     if (!v) await ref.read(tmdbSyncProvider)?.cancel();
   }
 
-  Future<void> _pickLanguage(
-    BuildContext context,
-    WidgetRef ref,
-    String cur,
-  ) async {
-    final pick = await showModalBottomSheet<String>(
-      context: context,
+  Future<void> _pickLanguage(BuildContext context, String cur) async {
+    // This block sits in a lazy list: a resize while the picker is open may
+    // drop it, and its ref with it.
+    final container = ProviderScope.containerOf(context, listen: false);
+    // With a mouse and keyboard the dialog opens on the current choice.
+    final keys = isPointer(context);
+    final pick = await showAdaptivePanel<String>(
+      context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
         child: ListView(
@@ -319,6 +332,7 @@ class _FetchingBlock extends ConsumerWidget {
                 title: Text(label),
                 trailing: Text(tag),
                 selected: cur == tag,
+                autofocus: keys && cur == tag,
                 onTap: () => Navigator.pop(ctx, tag),
               ),
           ],
@@ -326,7 +340,7 @@ class _FetchingBlock extends ConsumerWidget {
       ),
     );
     if (pick != null && pick != cur) {
-      await ref.read(tmdbConfigProvider.notifier).setLanguage(pick);
+      await container.read(tmdbConfigProvider.notifier).setLanguage(pick);
     }
   }
 
@@ -339,23 +353,25 @@ class _FetchingBlock extends ConsumerWidget {
     return SettingsBlock(
       title: 'FETCHING',
       children: [
-        SwitchListTile(
-          key: const Key('tmdb-bg'),
-          title: const Text('Fetch in background'),
-          subtitle: const Text('Fills details for the whole library'),
-          value: settings.backgroundFetch,
-          onChanged: (v) => _setBackground(ref, v),
+        SettingsFocusRing(
+          child: SwitchListTile(
+            key: const Key('tmdb-bg'),
+            title: const Text('Fetch in background'),
+            subtitle: const Text('Fills details for the whole library'),
+            value: settings.backgroundFetch,
+            onChanged: (v) => _setBackground(ref, v),
+          ),
         ),
-        ListTile(
-          key: const Key('tmdb-language'),
-          title: const Text('Language'),
+        SettingsValueTile(
+          tileKey: const Key('tmdb-language'),
+          title: 'Language',
           subtitle: const Text(
             'Applies to titles fetched from now on. Clear TMDB data to '
             'refetch in the new language.',
             key: Key('tmdb-language-note'),
           ),
-          trailing: Text(tmdbLanguageLabel(settings.language)),
-          onTap: () => _pickLanguage(context, ref, settings.language),
+          value: tmdbLanguageLabel(settings.language),
+          onTap: () => _pickLanguage(context, settings.language),
         ),
         Padding(
           padding: settingsPad,
@@ -370,10 +386,15 @@ class _FetchingBlock extends ConsumerWidget {
 class _DataBlock extends ConsumerWidget {
   const _DataBlock();
 
-  Future<void> _clearData(BuildContext context, WidgetRef ref) async {
+  Future<void> _clearData(BuildContext context) async {
+    // The last block of a lazy list: a resize while the question is open may
+    // drop it, and its ref with it. A confirmed clear must still happen.
+    final container = ProviderScope.containerOf(context, listen: false);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        constraints: settingsDialogSize,
+        scrollable: true,
         title: const Text('Clear TMDB data?'),
         content: const Text(
           'Removes all downloaded TMDB details (ratings, genres, cast, '
@@ -394,12 +415,12 @@ class _DataBlock extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
-    await ref.read(tmdbSyncProvider)?.cancel();
-    await ref.read(repositoryProvider).clearTmdb();
-    ref.invalidate(tmdbLibraryProgressProvider);
-    ref.invalidate(tmdbHasDataProvider);
-    ref.invalidate(tmdbInfoProvider);
-    ref.read(revisionProvider.notifier).bump();
+    await container.read(tmdbSyncProvider)?.cancel();
+    await container.read(repositoryProvider).clearTmdb();
+    container.invalidate(tmdbLibraryProgressProvider);
+    container.invalidate(tmdbHasDataProvider);
+    container.invalidate(tmdbInfoProvider);
+    container.read(revisionProvider.notifier).bump();
   }
 
   @override
@@ -428,7 +449,7 @@ class _DataBlock extends ConsumerWidget {
                   foregroundColor: err,
                   side: BorderSide(color: err),
                 ),
-                onPressed: () => _clearData(context, ref),
+                onPressed: () => _clearData(context),
                 child: const Text('Clear TMDB data'),
               ),
             ],

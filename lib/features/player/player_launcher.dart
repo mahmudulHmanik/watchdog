@@ -126,12 +126,13 @@ abstract final class PlayerLauncher {
     );
   }
 
-  /// Lowest-level: push the screen for a prepared [Playlist].
+  /// Lowest-level: push the screen for a prepared [Playlist] on the root
+  /// navigator, so it covers the shell chrome.
   static Future<void> openPlaylist(
     BuildContext context,
     Playlist playlist, {
     MediaTitle? title,
-  }) => Navigator.of(context).push<void>(
+  }) => Navigator.of(context, rootNavigator: true).push<void>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(playlist: playlist, title: title),

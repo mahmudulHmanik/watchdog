@@ -50,21 +50,25 @@ class AboutPage extends ConsumerWidget {
         SettingsBlock(
           title: 'LINKS',
           children: [
-            ListTile(
-              key: const Key('repository'),
-              title: const Text('Repository'),
-              subtitle: const Text(repoLabel),
-              trailing: const Icon(Icons.open_in_new),
-              onTap: () => _openRepo(context, ref),
+            SettingsFocusRing(
+              child: ListTile(
+                key: const Key('repository'),
+                title: const Text('Repository'),
+                subtitle: const Text(repoLabel),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () => _openRepo(context, ref),
+              ),
             ),
-            ListTile(
-              key: const Key('licenses'),
-              title: const Text('Open source licenses'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: 'watchdog',
-                applicationLegalese: 'Apache-2.0 · by mhm',
+            SettingsFocusRing(
+              child: ListTile(
+                key: const Key('licenses'),
+                title: const Text('Open source licenses'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'watchdog',
+                  applicationLegalese: 'Apache-2.0 · by mhm',
+                ),
               ),
             ),
           ],

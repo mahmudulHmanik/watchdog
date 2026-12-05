@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/platform/app_dirs.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/player/domain/subtitle_style.dart';
@@ -264,16 +265,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ],
           );
         }
+        final video = _videoBox(context, s);
         return Column(
           children: [
             ColoredBox(
               color: Colors.black,
               child: SafeArea(
                 bottom: false,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: _videoBox(context, s),
-                ),
+                // A short window (800x400) must leave room for the panel; the
+                // video letterboxes itself.
+                child: isPointer(context)
+                    ? SizedBox(
+                        width: double.infinity,
+                        height: cappedVideoHeight(c.maxWidth, c.maxHeight),
+                        child: video,
+                      )
+                    : AspectRatio(aspectRatio: 16 / 9, child: video),
               ),
             ),
             Expanded(child: _infoPanel(context, s)),

@@ -174,6 +174,7 @@ void main() {
       ),
     );
     final actions = FakeActions();
+    usePhoneView(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: testOverrides(repo, FakePlatform(), actions),

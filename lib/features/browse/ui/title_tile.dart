@@ -103,11 +103,13 @@ Widget highlighted(
   );
 }
 
-/// Search/list result row: 64x96 poster, title (match highlighted), meta.
+/// Search/list result row: 64x96 poster, title (match highlighted), meta and
+/// an optional [trailing] (e.g. an overflow button).
 class TitleTile extends StatelessWidget {
-  const TitleTile(this.title, {super.key, this.query = ''});
+  const TitleTile(this.title, {super.key, this.query = '', this.trailing});
   final MediaTitle title;
   final String query;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +134,8 @@ class TitleTile extends StatelessWidget {
     return InkWell(
       onTap: () => openTitle(context, t),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        // An overflow button brings its own right-hand space.
+        padding: EdgeInsets.fromLTRB(16, 6, trailing == null ? 16 : 4, 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -156,6 +159,7 @@ class TitleTile extends StatelessWidget {
                 ],
               ),
             ),
+            ?trailing,
           ],
         ),
       ),

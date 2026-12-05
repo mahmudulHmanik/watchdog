@@ -10,6 +10,7 @@ import 'package:watchdog/features/search/search_providers.dart';
 import 'package:watchdog/tmdb/tmdb_models.dart';
 
 import 'fakes.dart';
+import 'tmdb_helpers.dart';
 
 FakeRepository tmdbRepo({bool data = true}) =>
     FakeRepository(
@@ -240,7 +241,8 @@ void main() {
   testWidgets('preset filter from elsewhere is honoured', (t) async {
     final c = await openSearch(
       t,
-      tmdbRepo(),
+      // The fake filters by genre: Dune needs TMDB data with Drama (18).
+      tmdbRepo()..tmdbData[1] = sampleInfo(1),
       preset: const BrowseFilter(personId: 10, genreIds: {18}),
     );
     expect(find.byKey(const Key('pill-Actor')), findsOneWidget);

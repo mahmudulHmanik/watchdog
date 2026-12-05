@@ -21,39 +21,43 @@ class UpdatesPage extends ConsumerWidget {
         SettingsBlock(
           title: 'VERSION',
           children: [
-            const ListTile(
-              key: Key('app-version'),
-              title: Text('Version'),
-              trailing: Text(appVersion),
+            const SettingsValueTile(
+              tileKey: Key('app-version'),
+              title: 'Version',
+              value: appVersion,
             ),
-            ListTile(
-              key: const Key('last-check'),
-              title: const Text('Last checked'),
-              trailing: Text(
-                ms == 0
-                    ? 'never'
-                    : formatTime(DateTime.fromMillisecondsSinceEpoch(ms)),
-              ),
+            SettingsValueTile(
+              tileKey: const Key('last-check'),
+              title: 'Last checked',
+              value: ms == 0
+                  ? 'never'
+                  : formatTime(DateTime.fromMillisecondsSinceEpoch(ms)),
             ),
           ],
         ),
         SettingsBlock(
           title: 'CHECK',
           children: [
-            ListTile(
-              key: const Key('check-updates'),
-              title: const Text('Check for updates'),
-              subtitle: const Text('Looks at the GitHub releases'),
-              trailing: const Icon(Icons.system_update_alt),
-              onTap: () => checkForUpdate(context, ref, manual: true),
+            SettingsFocusRing(
+              child: ListTile(
+                key: const Key('check-updates'),
+                title: const Text('Check for updates'),
+                subtitle: const Text('Looks at the GitHub releases'),
+                trailing: const Icon(Icons.system_update_alt),
+                // Runs on this page's context and ref: the page must stay
+                // mounted until the check and any download have ended.
+                onTap: () => checkForUpdate(context, ref, manual: true),
+              ),
             ),
-            SwitchListTile(
-              key: const Key('auto-update'),
-              title: const Text('Check on launch'),
-              subtitle: const Text('At most once a day'),
-              value: prefs?.autoCheck ?? true,
-              onChanged: (v) =>
-                  ref.read(updatePrefsProvider.notifier).setAutoCheck(v),
+            SettingsFocusRing(
+              child: SwitchListTile(
+                key: const Key('auto-update'),
+                title: const Text('Check on launch'),
+                subtitle: const Text('At most once a day'),
+                value: prefs?.autoCheck ?? true,
+                onChanged: (v) =>
+                    ref.read(updatePrefsProvider.notifier).setAutoCheck(v),
+              ),
             ),
           ],
         ),

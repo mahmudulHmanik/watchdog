@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/adaptive.dart';
 import 'palettes.dart';
 
 enum ShapeMode { box, rounded }
@@ -80,6 +81,21 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
   OutlinedBorder chipShape = box
       ? const RoundedRectangleBorder()
       : const StadiumBorder();
+  final family = box ? 'JetBrainsMono' : 'Inter';
+  final fallback = box ? _boxFallback : _roundedFallback;
+  // For themes whose style replaces the ambient one: the font must come along.
+  TextStyle label(Color c, {double size = 12, FontWeight? weight}) => TextStyle(
+    fontFamily: family,
+    fontFamilyFallback: fallback,
+    fontSize: size,
+    fontWeight: weight ?? FontWeight.w400,
+    color: c,
+  );
+  final indicatorColor = box ? Colors.transparent : p.highlight;
+  final ShapeBorder indicatorShape = box
+      ? RoundedRectangleBorder(side: selectedBorder)
+      : const StadiumBorder();
+  final floating = RoundedRectangleBorder(borderRadius: r, side: plainBorder);
 
   return ThemeData(
     useMaterial3: true,
@@ -87,8 +103,8 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
     colorScheme: scheme,
     scaffoldBackgroundColor: p.bg,
     canvasColor: p.bg,
-    fontFamily: box ? 'JetBrainsMono' : 'Inter',
-    fontFamilyFallback: box ? _boxFallback : _roundedFallback,
+    fontFamily: family,
+    fontFamilyFallback: fallback,
     appBarTheme: AppBarThemeData(
       backgroundColor: p.bar,
       foregroundColor: p.text,
@@ -98,10 +114,8 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
     navigationBarTheme: NavigationBarThemeData(
       height: 72,
       backgroundColor: p.bar,
-      indicatorColor: box ? Colors.transparent : p.highlight,
-      indicatorShape: box
-          ? RoundedRectangleBorder(side: selectedBorder)
-          : const StadiumBorder(),
+      indicatorColor: indicatorColor,
+      indicatorShape: indicatorShape,
       iconTheme: WidgetStateProperty.resolveWith(
         (st) => IconThemeData(
           color: st.contains(WidgetState.selected) ? p.accent : p.muted,
@@ -117,6 +131,80 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
         ),
       ),
     ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: p.bar,
+      elevation: 0,
+      minWidth: Dim.rail,
+      labelType: NavigationRailLabelType.all,
+      useIndicator: true,
+      indicatorColor: indicatorColor,
+      indicatorShape: indicatorShape,
+      selectedIconTheme: IconThemeData(color: p.accent),
+      unselectedIconTheme: IconThemeData(color: p.muted),
+      selectedLabelTextStyle: label(p.accent, weight: FontWeight.w600),
+      unselectedLabelTextStyle: label(p.muted),
+    ),
+    drawerTheme: DrawerThemeData(
+      backgroundColor: p.bar,
+      elevation: 0,
+      width: Dim.guide,
+      shape: box
+          ? Border(right: plainBorder)
+          : const RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(right: Radius.circular(14)),
+            ),
+      endShape: box
+          ? Border(left: plainBorder)
+          : const RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(14)),
+            ),
+    ),
+    navigationDrawerTheme: NavigationDrawerThemeData(
+      backgroundColor: p.bar,
+      elevation: 0,
+      indicatorColor: indicatorColor,
+      indicatorShape: indicatorShape,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (st) => IconThemeData(
+          color: st.contains(WidgetState.selected) ? p.accent : p.muted,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (st) => st.contains(WidgetState.selected)
+            ? label(p.accent, size: 14, weight: FontWeight.w600)
+            : label(p.text, size: 14),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: p.card,
+      shape: floating,
+      iconColor: p.muted,
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(p.card),
+        shape: WidgetStatePropertyAll(floating),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: p.highlight,
+        border: Border.all(color: p.border),
+        borderRadius: box ? BorderRadius.zero : BorderRadius.circular(8),
+      ),
+      textStyle: label(p.text),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      radius: box ? Radius.zero : const Radius.circular(8),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (st) =>
+            st.contains(WidgetState.hovered) || st.contains(WidgetState.dragged)
+            ? p.muted
+            : p.border,
+      ),
+      trackColor: WidgetStatePropertyAll(p.bar),
+      trackBorderColor: WidgetStatePropertyAll(p.border),
+    ),
     cardTheme: CardThemeData(
       color: p.card,
       elevation: 0,
@@ -128,8 +216,12 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
       backgroundColor: p.card,
       selectedColor: box ? Colors.transparent : p.accent,
       checkmarkColor: box ? p.accent : p.onAccent,
-      labelStyle: TextStyle(color: p.text),
-      secondaryLabelStyle: TextStyle(color: box ? p.accent : p.onAccent),
+      labelStyle: label(p.text, size: 14, weight: FontWeight.w500),
+      secondaryLabelStyle: label(
+        box ? p.accent : p.onAccent,
+        size: 14,
+        weight: FontWeight.w500,
+      ),
       showCheckmark: false,
       side: WidgetStateBorderSide.resolveWith(
         (st) => st.contains(WidgetState.selected)

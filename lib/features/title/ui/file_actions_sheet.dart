@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/crawler/listing_client.dart' show FetchException;
 import 'package:watchdog/crawler/title_files.dart' show TitleNotFound;
 import 'package:watchdog/data/models.dart';
@@ -190,8 +191,8 @@ Future<void> showFileActions(
     file.ext.toUpperCase(),
   ].join(' · ');
 
-  return showModalBottomSheet<void>(
-    context: context,
+  return showAdaptivePanel<void>(
+    context,
     isScrollControlled: true,
     builder: (ctx) {
       void run(Future<void> Function() f) {

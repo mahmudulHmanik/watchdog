@@ -1,15 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
+import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/features/update/apk_installer.dart';
 import 'package:watchdog/features/update/release.dart';
 import 'package:watchdog/features/update/update_prefs.dart';
 import 'package:watchdog/features/update/update_providers.dart';
+import 'package:watchdog/features/update/ui/update_flow.dart';
 import 'package:watchdog/features/update/update_service.dart';
+import 'package:watchdog/platform/platform_api.dart';
 
+import '../adaptive/harness.dart';
 import '../ui/fakes.dart';
 
 class _Service extends UpdateService {
@@ -18,6 +23,12 @@ class _Service extends UpdateService {
   final UpdateException? error;
   final File apk;
   int downloads = 0;
+
+  /// When set, [download] waits for it (to see the progress dialog).
+  Completer<void>? gate;
+
+  /// When set, [download] throws it.
+  Object? failure;
 
   @override
   Future<ReleaseInfo?> check({
@@ -37,6 +48,8 @@ class _Service extends UpdateService {
   }) async {
     downloads++;
     onProgress?.call(50, 100);
+    await gate?.future;
+    if (failure != null) throw failure!;
     onProgress?.call(100, 100);
     return apk;
   }
@@ -200,9 +213,204 @@ void main() {
     final svc = _Service(release: _newer, apk: apk());
     final inst = _Installer(supported: false);
     await openSettings(tester, service: svc, installer: inst);
+    expect(find.textContaining('You have v'), findsOneWidget);
+    expect(find.textContaining('20 MB'), findsNothing, reason: 'no APK here');
     await tester.tap(find.text('Open release page'));
     await tester.pumpAndSettle();
     expect(svc.downloads, 0);
     expect(platform.openedUrls.single.toString(), _newer.pageUrl);
+  });
+
+  group('dialogs', () {
+    /// A bare page with a check button: no app shell.
+    Future<void> check(
+      WidgetTester tester, {
+      required _Service service,
+      required _Installer installer,
+      ShapeMode shape = ShapeMode.box,
+    }) async {
+      await tester.pumpWidget(
+        host(
+          Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => checkForUpdate(context, ref, manual: true),
+                  child: const Text('check'),
+                ),
+              ),
+            ),
+          ),
+          shape: shape,
+          overrides: [
+            platformApiProvider.overrideWithValue(platform),
+            updateServiceProvider.overrideWithValue(service),
+            apkInstallerProvider.overrideWithValue(installer),
+            updatePrefsStoreProvider.overrideWithValue(_MemPrefs()),
+            updateDirProvider.overrideWithValue(() async => tmp),
+          ],
+        ),
+      );
+      await tester.tap(find.text('check'));
+      await tester.pumpAndSettle();
+    }
+
+    double width(WidgetTester tester) => tester
+        .getSize(
+          find
+              .descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .width;
+
+    final long = ReleaseInfo(
+      tag: 'v9.0.0',
+      version: '9.0.0',
+      notes: List.filled(
+        40,
+        'A long line of release notes, repeated.',
+      ).join('\n'),
+      pageUrl: _newer.pageUrl,
+      apkUrl: _newer.apkUrl,
+      apkSize: _newer.apkSize,
+    );
+
+    testWidgets('capped on a wide window', (tester) async {
+      useView(tester, const Size(1920, 1080));
+      await check(
+        tester,
+        service: _Service(release: long, apk: apk()),
+        installer: _Installer(supported: false),
+      );
+      expect(width(tester), 560);
+      expect(find.textContaining('20 MB'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, variant: pointer);
+
+    testWidgets('no APK attached: no size, only the page', (tester) async {
+      await check(
+        tester,
+        service: _Service(
+          release: ReleaseInfo(
+            tag: 'v9.0.0',
+            version: '9.0.0',
+            notes: '',
+            pageUrl: _newer.pageUrl,
+            apkSize: _newer.apkSize,
+          ),
+          apk: apk(),
+        ),
+        installer: _Installer(),
+      );
+      expect(find.textContaining('20 MB'), findsNothing);
+      expect(find.text('Open release page'), findsOneWidget);
+    });
+
+    testWidgets('back leaves the download dialog, and only it is closed', (
+      tester,
+    ) async {
+      final svc = _Service(release: _newer, apk: apk())..gate = Completer();
+      final installer = _Installer();
+      await check(tester, service: svc, installer: installer);
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Downloading v0.2.0'), findsOneWidget);
+
+      svc.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('check'), findsOneWidget);
+      expect(installer.installed, hasLength(1));
+    });
+
+    for (final (name, failure) in <(String, Object)>[
+      ('a TLS failure', const HandshakeException('bad certificate')),
+      ('a full disk', const FileSystemException('No space left on device')),
+    ]) {
+      testWidgets('$name closes the download dialog and is reported', (
+        tester,
+      ) async {
+        final svc = _Service(release: _newer, apk: apk())..failure = failure;
+        final installer = _Installer();
+        await check(tester, service: svc, installer: installer);
+        await tester.tap(find.text('Update'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('Download failed'), findsOneWidget);
+        expect(installer.installed, isEmpty);
+        // The page is usable again.
+        await tester.tap(find.text('check'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Update available'), findsOneWidget);
+      });
+    }
+
+    testWidgets('progress and permission dialogs are capped too', (
+      tester,
+    ) async {
+      useView(tester, const Size(1280, 800));
+      final svc = _Service(release: _newer, apk: apk())..gate = Completer();
+      await check(tester, service: svc, installer: _Installer(can: false));
+      expect(width(tester), 560);
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Downloading v0.2.0'), findsOneWidget);
+      expect(width(tester), lessThanOrEqualTo(560));
+      svc.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Allow installing updates'), findsOneWidget);
+      expect(width(tester), lessThanOrEqualTo(560));
+    });
+
+    for (final shape in ShapeMode.values) {
+      for (final scale in textScales) {
+        Future<void> fits(WidgetTester tester, Size size) async {
+          useView(tester, size, textScale: scale);
+          final svc = _Service(release: long, apk: apk())..gate = Completer();
+          await check(
+            tester,
+            service: svc,
+            installer: _Installer(can: false),
+            shape: shape,
+          );
+          expect(tester.takeException(), isNull);
+          expect(width(tester), lessThanOrEqualTo(size.width));
+          await tester.tap(find.text('Update'));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull);
+          svc.gate!.complete();
+          await tester.pumpAndSettle();
+          expect(find.text('Allow installing updates'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(find.byType(Dialog), findsNothing);
+        }
+
+        for (final size in const [Size(360, 640), Size(915, 412)]) {
+          testWidgets(
+            'touch fits ${size.width}x${size.height} ${shape.name} x$scale',
+            (tester) => fits(tester, size),
+          );
+        }
+        for (final size in const [Size(360, 480), Size(800, 400)]) {
+          testWidgets(
+            'pointer fits ${size.width}x${size.height} ${shape.name} x$scale',
+            (tester) => fits(tester, size),
+            variant: pointer,
+          );
+        }
+      }
+    }
   });
 }

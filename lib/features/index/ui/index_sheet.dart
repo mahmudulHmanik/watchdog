@@ -1,15 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/features/index/index_providers.dart';
 import 'package:watchdog/features/index/index_service.dart';
 
 import 'index_format.dart';
 
 /// Per-category indexing progress with Cancel (opened from the banner).
-Future<void> showIndexSheet(BuildContext context) => showModalBottomSheet<void>(
-  context: context,
+Future<void> showIndexSheet(BuildContext context) => showAdaptivePanel<void>(
+  context,
   isScrollControlled: true,
+  maxWidth: 640,
   builder: (_) => const IndexSheet(),
 );
 
@@ -27,6 +30,8 @@ class IndexSheet extends ConsumerWidget {
     ];
     return SafeArea(
       child: Center(
+        // A dialog hugs its content; the sheet keeps filling the height.
+        heightFactor: isPointer(context) ? 1 : null,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: 640,
