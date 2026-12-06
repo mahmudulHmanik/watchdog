@@ -1,3 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
-  <path fill="#000000" d="M30 32H41L50.25 76H39.25Z M48.5 32H59.5L68.75 76H57.75Z M39.25 76L48.5 32H59.5L50.25 76Z M57.75 76L67 32H78L68.75 76Z"/>
+  <!-- Themed-icon silhouette: the whole ribbon W, rounded like the colour icon, inside the safe circle. -->
+  <path transform="translate(54 54) scale(.94) translate(-54 -54)" fill="#000000" stroke="#000000" stroke-width="3.5" stroke-linejoin="round" d="M30 32H41L50.25 76H39.25Z M48.5 32H59.5L68.75 76H57.75Z M39.25 76L48.5 32H59.5L50.25 76Z M57.75 76L67 32H78L68.75 76Z"/>
 </svg>

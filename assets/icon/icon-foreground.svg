@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
-  <!-- Ribbon W: cream downstrokes (#d3c6aa) in front, Everforest green upstrokes (#a7c080) folded behind with shaded ends. Inside the r=33 adaptive safe circle. -->
+  <!-- Adaptive foreground: same ribbon W, scaled to sit inside the r=33 safe circle, transparent. Background layer is #262624. -->
   <defs>
-    <linearGradient id="g2" x1="0" y1="32" x2="0" y2="76" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2f3a2b"/><stop offset=".3" stop-color="#a7c080"/><stop offset=".7" stop-color="#a7c080"/><stop offset="1" stop-color="#2f3a2b"/></linearGradient>
-    <linearGradient id="g4" x1="0" y1="32" x2="0" y2="76" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#a7c080"/><stop offset=".65" stop-color="#a7c080"/><stop offset="1" stop-color="#2f3a2b"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="32" x2="0" y2="76" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5b3526"/><stop offset=".3" stop-color="#d97757"/><stop offset=".7" stop-color="#d97757"/><stop offset="1" stop-color="#5b3526"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="32" x2="0" y2="76" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d97757"/><stop offset=".65" stop-color="#d97757"/><stop offset="1" stop-color="#5b3526"/></linearGradient>
     <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>
     <clipPath id="back"><path d="M39.25 76H50.25L59.5 32H48.5Z M57.75 76H68.75L78 32H67Z"/></clipPath>
   </defs>
-  <g>
-    <path fill="url(#g2)" d="M39.25 76H50.25L59.5 32H48.5Z"/>
-    <path fill="url(#g4)" d="M57.75 76H68.75L78 32H67Z"/>
-    <g clip-path="url(#back)"><path fill="#000" opacity=".6" filter="url(#sh)" d="M30 32H41L50.25 76H39.25Z M48.5 32H59.5L68.75 76H57.75Z"/></g>
-    <path fill="#d3c6aa" d="M30 32H41L50.25 76H39.25Z M48.5 32H59.5L68.75 76H57.75Z"/>
+  <g transform="translate(54 54) scale(0.94) translate(-54 -54)" stroke-linejoin="round">
+    <path fill="url(#g2)" stroke="url(#g2)" stroke-width="3.5" d="M39.25 76H50.25L59.5 32H48.5Z"/>
+    <path fill="url(#g4)" stroke="url(#g4)" stroke-width="3.5" d="M57.75 76H68.75L78 32H67Z"/>
+    <g clip-path="url(#back)"><path fill="#000" opacity=".55" filter="url(#sh)" d="M30 32H41L50.25 76H39.25Z M48.5 32H59.5L68.75 76H57.75Z"/></g>
+    <path fill="#faf9f5" stroke="#faf9f5" stroke-width="3.5" d="M30 32H41L50.25 76H39.25Z M48.5 32H59.5L68.75 76H57.75Z"/>
   </g>
 </svg>

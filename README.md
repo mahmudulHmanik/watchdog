@@ -24,7 +24,7 @@ The DhakaFlix servers are reachable only from a BDIX-peered ISP in Bangladesh, n
 - Hand-off to an external player, copy link
 - Downloads with live speed and time left; finished files are saved to `Movies/watchdog` so file managers and other apps see them
 - In-app updates (Android): checks the GitHub releases, downloads the APK and opens the installer
-- Themes (Everforest default, Tokyo Night, Catppuccin Latte) and Box/Rounded shapes
+- Light and Dark themes (Claude-style, follows the system by default), pill-shaped controls
 
 ## Screenshots
 
