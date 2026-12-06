@@ -25,7 +25,7 @@ class WatchdogApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
     title: 'watchdog',
     debugShowCheckedModeBanner: false,
-    theme: buildTheme(ref.watch(paletteProvider), ref.watch(shapeModeProvider)),
+    theme: buildTheme(ref.watch(paletteProvider)),
     home: AppShell(onReady: onReady),
   );
 }

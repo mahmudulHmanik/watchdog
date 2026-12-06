@@ -4,10 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
 import 'package:watchdog/core/app_info.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
-import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
 import 'package:watchdog/features/player/domain/player_settings.dart';
@@ -88,7 +86,7 @@ Finder heading(String group, {required bool appBar}) => find.descendant(
 Future<ProviderContainer> boot(
   WidgetTester t, {
   Size size = const Size(360, 740),
-  ShapeMode shape = ShapeMode.box,
+  AppPalette palette = claudeDark,
   String? key,
   List<Override> extra = const [],
   PlayerSettingsStore? playerStore,
@@ -101,9 +99,7 @@ Future<ProviderContainer> boot(
     ProviderScope(
       overrides: [
         ...testOverrides(repo, FakePlatform(), null, false, playerStore),
-        initialThemeProvider.overrideWithValue(
-          ThemeSettings(shape: shape, followSystem: false, palette: everforest),
-        ),
+        initialThemeProvider.overrideWithValue(themeFor(palette)),
         tmdbSettingsStoreProvider.overrideWithValue(
           MemoryTmdbSettingsStore(credential: key),
         ),
@@ -128,7 +124,7 @@ void main() {
     for (final g in _groups.keys) {
       expect(find.byKey(Key('settings-$g')), findsOneWidget, reason: g);
     }
-    expect(summary('appearance', 'Everforest · Box'), findsOneWidget);
+    expect(summary('appearance', 'Dark'), findsOneWidget);
     expect(summary('playback', 'Ask every time · any audio'), findsOneWidget);
     expect(summary('library', '2 titles · 3.1 GB'), findsOneWidget);
     expect(summary('tmdb', 'No key'), findsOneWidget);
@@ -145,15 +141,10 @@ void main() {
   testWidgets('summaries follow the settings', (t) async {
     final c = await boot(t);
     await openGroup(t, 'appearance');
-    await t.scrollUntilVisible(
-      find.byKey(const Key('shape-rounded')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await t.tap(find.byKey(const Key('shape-rounded')));
+    await t.tap(find.byKey(const Key('theme-light')));
     await t.pumpAndSettle();
     await goBack(t);
-    expect(summary('appearance', 'Everforest · Rounded'), findsOneWidget);
+    expect(summary('appearance', 'Light'), findsOneWidget);
     await openGroup(t, 'playback');
     await t.tap(find.byKey(const Key('external-player')));
     await t.pumpAndSettle();
@@ -217,10 +208,10 @@ void main() {
     expect(summary('tmdb', 'Check your key'), findsOneWidget);
   });
 
-  for (final shape in ShapeMode.values) {
+  for (final palette in allPalettes) {
     testWidgets('every page opens, goes back, no overflow '
-        '(${shape.name}, phone 360)', (t) async {
-      await boot(t, shape: shape, key: fakeKey);
+        '(${palette.id}, phone 360)', (t) async {
+      await boot(t, palette: palette, key: fakeKey);
       expect(t.takeException(), isNull);
       for (final g in _groups.keys) {
         await openGroup(t, g);
@@ -233,8 +224,8 @@ void main() {
     });
 
     testWidgets('every page opens, goes back, no overflow '
-        '(${shape.name}, narrow rail 900)', (t) async {
-      await boot(t, size: const Size(900, 800), shape: shape, key: fakeKey);
+        '(${palette.id}, narrow rail 900)', (t) async {
+      await boot(t, size: const Size(900, 800), palette: palette, key: fakeKey);
       expect(t.takeException(), isNull);
       for (final g in _groups.keys) {
         await openGroup(t, g);
@@ -250,8 +241,13 @@ void main() {
     });
 
     testWidgets('every page opens beside the list, no overflow '
-        '(${shape.name}, wide 1400)', (t) async {
-      await boot(t, size: const Size(1400, 900), shape: shape, key: fakeKey);
+        '(${palette.id}, wide 1400)', (t) async {
+      await boot(
+        t,
+        size: const Size(1400, 900),
+        palette: palette,
+        key: fakeKey,
+      );
       expect(t.takeException(), isNull);
       for (final g in _groups.keys) {
         await openGroup(t, g);
@@ -339,13 +335,13 @@ void main() {
     expect(find.textContaining('Switched off automatically'), findsNothing);
   });
 
-  for (final shape in ShapeMode.values) {
+  for (final palette in allPalettes) {
     testWidgets('playback: auto-disabled note + Try hardware again '
-        '(${shape.name})', (t) async {
+        '(${palette.id})', (t) async {
       final store = MemoryPlayerSettingsStore(
         const PlayerSettings(hwdec: HwdecMode.off, hwdecAutoOff: true),
       );
-      await boot(t, shape: shape, playerStore: store);
+      await boot(t, palette: palette, playerStore: store);
       await openGroup(t, 'playback');
       expect(
         find.text(

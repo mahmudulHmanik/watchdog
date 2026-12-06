@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
-import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/features/index/index_providers.dart';
 import 'package:watchdog/features/index/index_service.dart';
 
@@ -122,7 +121,7 @@ Future<(FakeIndexService, FakeRepository)> boot(
   IndexState initial, {
   FakeRepository? repo,
   Size size = const Size(360, 1600),
-  ShapeMode shape = ShapeMode.box,
+  AppPalette palette = claudeDark,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -133,9 +132,7 @@ Future<(FakeIndexService, FakeRepository)> boot(
     ProviderScope(
       overrides: [
         ...testOverrides(r, FakePlatform()),
-        initialThemeProvider.overrideWithValue(
-          ThemeSettings(shape: shape, followSystem: false),
-        ),
+        initialThemeProvider.overrideWithValue(themeFor(palette)),
         indexServiceProvider.overrideWithValue(svc),
       ],
       child: const WatchdogApp(),
@@ -440,15 +437,15 @@ void main() {
     expect(find.byKey(const Key('index-banner')), findsNothing);
   });
 
-  for (final shape in ShapeMode.values) {
-    testWidgets('360 px, ${shape.name}: no overflow in any index state', (
+  for (final palette in allPalettes) {
+    testWidgets('360 px, ${palette.id}: no overflow in any index state', (
       tester,
     ) async {
       final (svc, _) = await boot(
         tester,
         running(usable: false, written: 0, est: null),
         size: const Size(360, 640),
-        shape: shape,
+        palette: palette,
       );
       expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const Key('setup-details')));

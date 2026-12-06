@@ -9,11 +9,13 @@ import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
+import 'package:watchdog/features/player/ui/inline_player.dart';
 import 'package:watchdog/features/search/search_providers.dart';
 import 'package:watchdog/features/title/ui/title_screen.dart';
 import 'package:watchdog/tmdb/tmdb_providers.dart';
 import 'package:watchdog/tmdb/tmdb_settings.dart';
 
+import '../player/player_fakes.dart';
 import 'fakes.dart';
 import 'tmdb_helpers.dart';
 
@@ -27,7 +29,7 @@ Future<ProviderContainer> open(
   String? key = fakeKey,
   http.Client? client,
   MediaTitle? title,
-  ShapeMode shape = ShapeMode.box,
+  AppPalette palette = claudeDark,
   void Function(FakeRepository)? setup,
   bool settle = true,
 }) async {
@@ -52,6 +54,9 @@ Future<ProviderContainer> open(
     ProviderScope(
       overrides: [
         ...testOverrides(repo, FakePlatform()),
+        inlinePlayerBuilderProvider.overrideWithValue(
+          FakeInlinePlayers().builder,
+        ),
         tmdbSettingsStoreProvider.overrideWithValue(
           MemoryTmdbSettingsStore(credential: key),
         ),
@@ -59,7 +64,7 @@ Future<ProviderContainer> open(
       ],
       child: Consumer(
         builder: (context, ref, _) => MaterialApp(
-          theme: buildTheme(everforest, shape),
+          theme: buildTheme(palette),
           home: TitleScreen(titleId: ttl.id),
         ),
       ),
@@ -76,15 +81,15 @@ Future<ProviderContainer> open(
 }
 
 void main() {
-  for (final shape in ShapeMode.values) {
-    testWidgets('cached TMDB data is shown with no request (${shape.name})', (
+  for (final palette in allPalettes) {
+    testWidgets('cached TMDB data is shown with no request (${palette.id})', (
       t,
     ) async {
       final seen = <Uri>[];
       await open(
         t,
         client: matrixClient(seen),
-        shape: shape,
+        palette: palette,
         setup: (r) => r.tmdbData[1] = sampleInfo(1),
       );
       expect(find.byKey(const Key('tmdb-backdrop')), findsOneWidget);
@@ -217,15 +222,15 @@ void main() {
     expect(find.byKey(const Key('tmdb-failed')), findsNothing);
   });
 
-  for (final shape in ShapeMode.values) {
-    testWidgets('Find on TMDB: search, pick, saved as manual (${shape.name})', (
+  for (final palette in allPalettes) {
+    testWidgets('Find on TMDB: search, pick, saved as manual (${palette.id})', (
       t,
     ) async {
       final seen = <Uri>[];
       await open(
         t,
         client: matrixClient(seen),
-        shape: shape,
+        palette: palette,
         setup: (r) =>
             r.tmdbData[1] = sampleInfo(1, status: TmdbStatus.unmatched),
       );
@@ -257,6 +262,8 @@ void main() {
       client: matrixClient(seen),
       setup: (r) => r.tmdbData[1] = sampleInfo(1),
     );
+    // The chip row scrolls sideways on a phone.
+    await t.ensureVisible(find.byKey(const Key('tmdb-fix')));
     await t.tap(find.byKey(const Key('tmdb-fix')));
     await t.pumpAndSettle();
     expect(find.text('Fix match'), findsWidgets);
@@ -277,6 +284,8 @@ void main() {
       client: MockClient((_) async => jsonResp({}, 401)),
       setup: (r) => r.tmdbData[1] = sampleInfo(1),
     );
+    // The chip row scrolls sideways on a phone.
+    await t.ensureVisible(find.byKey(const Key('tmdb-fix')));
     await t.tap(find.byKey(const Key('tmdb-fix')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('tmdb-match-error')), findsOneWidget);

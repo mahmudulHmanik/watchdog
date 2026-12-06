@@ -118,4 +118,83 @@ void main() {
     expect(store.value.preferredAudio, isNull);
     expect(store.value.autoplayNext, isFalse);
   });
+
+  group('volume', () {
+    test('defaults to null (nothing saved yet)', () {
+      expect(const PlayerSettings().volume, isNull);
+      expect(PlayerSettings.fromJson(const {}).volume, isNull);
+    });
+
+    test('round trips; an old file without it still loads', () {
+      final r = PlayerSettings.fromJson(
+        const PlayerSettings(volume: 35).toJson(),
+      );
+      expect(r.volume, 35);
+      final old = PlayerSettings.fromJson(const {
+        'preferredAudio': 'hin',
+        'autoplayNext': false,
+        'hwdec': 'off',
+        'hwdecAutoOff': true,
+      });
+      expect(old.volume, isNull);
+      expect(old.preferredAudio, 'hin');
+      expect(old.autoplayNext, isFalse);
+      expect(old.hwdec, HwdecMode.off);
+    });
+
+    test('junk is read as unset; a stray level is held to 0..100', () {
+      expect(PlayerSettings.fromJson(const {'volume': 'loud'}).volume, isNull);
+      expect(PlayerSettings.fromJson(const {'volume': null}).volume, isNull);
+      expect(PlayerSettings.fromJson(const {'volume': 250}).volume, 100);
+      expect(PlayerSettings.fromJson(const {'volume': -3}).volume, 0);
+      expect(PlayerSettings.fromJson(const {'volume': 42}).volume, 42);
+      expect(
+        PlayerSettings.fromJson(const {'volume': double.nan}).volume,
+        isNull,
+      );
+    });
+
+    test('copyWith keeps it, replaces it, clears it', () {
+      const s = PlayerSettings(volume: 60);
+      expect(s.copyWith(autoplayNext: false).volume, 60);
+      expect(s.copyWith(volume: 20.0).volume, 20);
+      expect(s.copyWith(volume: null).volume, isNull);
+    });
+
+    test(
+      'the notifier persists it and leaves the other settings alone',
+      () async {
+        final store = MemoryPlayerSettingsStore(
+          const PlayerSettings(preferredAudio: 'hin', hwdec: HwdecMode.off),
+        );
+        final c = ProviderContainer(
+          overrides: [playerSettingsStoreProvider.overrideWithValue(store)],
+        );
+        addTearDown(c.dispose);
+        await c.read(playerSettingsProvider.future);
+        final n = c.read(playerSettingsProvider.notifier);
+        await n.setVolume(55);
+        expect(store.value.volume, 55);
+        expect(store.value.preferredAudio, 'hin');
+        expect(store.value.hwdec, HwdecMode.off);
+        // other setters keep it
+        await n.setAutoplayNext(false);
+        await n.setHwdec(HwdecMode.auto);
+        await n.setPreferredAudio('eng');
+        expect(store.value.volume, 55);
+        await n.setVolume(180);
+        expect(store.value.volume, 100);
+        await n.setVolume(-5);
+        expect(store.value.volume, 0);
+      },
+    );
+
+    test('the file store keeps it across a reload', () async {
+      final dir = await Directory.systemTemp.createTemp('ps');
+      addTearDown(() => dir.delete(recursive: true));
+      final st = FilePlayerSettingsStore(File('${dir.path}/p.json'));
+      await st.save(const PlayerSettings(volume: 12.5));
+      expect((await st.load()).volume, 12.5);
+    });
+  });
 }

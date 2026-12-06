@@ -2,13 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 /// Error overlay of the player. A [decoderFailure] offers the external player
 /// ([onExternal]) and never shows an auto-skip countdown (the screen does not
-/// start one either).
+/// start one either). [onClose] null (a player with no screen to leave) shows
+/// no Close button.
 class PlayerErrorCard extends StatelessWidget {
   const PlayerErrorCard({
     super.key,
     required this.message,
     required this.onRetry,
-    required this.onClose,
+    this.onClose,
     this.countdown,
     this.countdownLabel,
     this.hasNext = false,
@@ -24,7 +25,7 @@ class PlayerErrorCard extends StatelessWidget {
   final bool hasNext;
   final bool decoderFailure;
   final VoidCallback onRetry;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
   final VoidCallback? onCancel;
   final VoidCallback? onSkip;
   final VoidCallback? onExternal;
@@ -66,7 +67,8 @@ class PlayerErrorCard extends StatelessWidget {
                   TextButton(onPressed: onCancel, child: const Text('Cancel')),
                 if (hasNext)
                   TextButton(onPressed: onSkip, child: const Text('Skip')),
-                TextButton(onPressed: onClose, child: const Text('Close')),
+                if (onClose != null)
+                  TextButton(onPressed: onClose, child: const Text('Close')),
               ],
             ),
           ],

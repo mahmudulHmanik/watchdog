@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/layout/adaptive.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/ui_prefs.dart';
 import 'package:watchdog/data/models.dart';
@@ -254,8 +253,7 @@ class Rig {
 Future<Rig> pumpShell(
   WidgetTester t, {
   Size size = const Size(400, 800),
-  ShapeMode shape = ShapeMode.box,
-  AppPalette palette = everforest,
+  AppPalette palette = claudeDark,
   double textScale = 1,
   IndexState state = idle,
   bool collapsed = false,
@@ -289,7 +287,6 @@ Future<Rig> pumpShell(
         tabs: [FakeTab(0), FakeTab(1), FakeTab(2), FakeTab(3)],
         topSearch: FakeSearch(key: Key('top-search')),
       ),
-      shape: shape,
       palette: palette,
       overrides: [
         ...testOverrides(FakeRepository(cats: categories), platform),

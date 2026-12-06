@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'settings_widgets.dart';
 import 'theme_section.dart';
 
-/// Settings -> Appearance: palette rows (incl. follow system / Omarchy) and shape.
+/// Settings -> Appearance: System / Light / Dark.
 class AppearancePage extends StatelessWidget {
   const AppearancePage({super.key});
 
@@ -15,11 +15,6 @@ class AppearancePage extends StatelessWidget {
         title: 'THEME',
         bordered: false,
         children: [ThemeSection()],
-      ),
-      SettingsBlock(
-        title: 'SHAPE',
-        bordered: false,
-        children: [ShapeSection()],
       ),
     ],
   );

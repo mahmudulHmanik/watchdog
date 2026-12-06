@@ -44,6 +44,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // the counts waits: a reload keeps the grid (and its scroll position).
     final usable = indexed || (counts.value?.titles ?? 0) > 0;
     return Scaffold(
+      // No text field: the keyboard (of a sheet) never moves the grid.
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         child: counts.hasValue && usable
             ? _Browse(sort: _sort, onSort: (s) => setState(() => _sort = s))

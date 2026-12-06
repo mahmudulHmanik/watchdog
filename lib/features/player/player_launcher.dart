@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/data/repository.dart';
-import 'package:watchdog/features/player/ui/player_screen.dart';
+import 'package:watchdog/features/player/playback_scope.dart';
 import 'package:watchdog/features/series/domain/playlist.dart';
+import 'package:watchdog/features/title/ui/title_host.dart';
+import 'package:watchdog/features/title/ui/title_screen.dart';
 
 /// Public entry points for starting playback (used by title/episode UI).
 ///
-/// Every method pushes a [PlayerScreen]; the media_kit Player is created
-/// when that route builds and disposed when it is popped. Resume position is
-/// applied automatically from `Repository.watchState`.
+/// Playback happens in a title page ([TitleScreen]): every method ends in
+/// [openPlaylist], which plays in the page that is already open for the title,
+/// replaces a page of another title (closing its player first), or pushes a
+/// page that starts playing at once. The media_kit Player is created by that
+/// page and disposed with it. Resume position is applied automatically from
+/// `Repository.watchState`.
 ///
 /// Title files are loaded lazily (`Repository.upsertTitleFiles`): the entry
 /// points that read a title's file rows take [EnsureLoaded] (e.g.
@@ -126,16 +133,32 @@ abstract final class PlayerLauncher {
     );
   }
 
-  /// Lowest-level: push the screen for a prepared [Playlist] on the root
-  /// navigator, so it covers the shell chrome.
+  /// Lowest-level: plays [playlist] in a title page.
+  ///
+  /// - A page of the same title is above (the one [context] sits in, or the one
+  ///   on top of [context]'s navigator): it plays the queue itself.
+  /// - A page of another title is above: it is closed and replaced by the new
+  ///   one (its player is gone before the next one starts).
+  /// - Otherwise a page is pushed on [context]'s navigator (never the root one,
+  ///   so it also works without the shell). Files that belong to no indexed
+  ///   title get a page with only the player and the queue.
+  ///
+  /// Completes once the queue is handed over or the route pushed, not when
+  /// playback ends.
   static Future<void> openPlaylist(
     BuildContext context,
     Playlist playlist, {
     MediaTitle? title,
-  }) => Navigator.of(context, rootNavigator: true).push<void>(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(playlist: playlist, title: title),
-    ),
-  );
+  }) async {
+    final scope = PlaybackScope.maybeOf(context);
+    if (scope != null && scope.accepts(playlist)) return scope.play(playlist);
+    final above = scope is TitlePageHost ? scope : titlePageAbove(context);
+    if (above != null && above.accepts(playlist)) return above.play(playlist);
+    final id = title?.id ?? playlist.current.titleId;
+    final page = id > 0
+        ? TitleScreen(titleId: id, autoplay: playlist)
+        : TitleScreen.local(playlist);
+    if (above != null) return above.replaceWith(page);
+    unawaited(Navigator.of(context).push<void>(titleRoute(page)));
+  }
 }

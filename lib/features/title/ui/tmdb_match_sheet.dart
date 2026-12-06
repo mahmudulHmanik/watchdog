@@ -127,64 +127,76 @@ class _MatchSheetState extends ConsumerState<_MatchSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Text(
-                fix ? 'Fix match' : 'Find on TMDB',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                key: const Key('tmdb-match-query'),
-                controller: _ctl,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _search(),
-                decoration: InputDecoration(
-                  labelText: 'Search TMDB',
-                  suffixIcon: IconButton(
-                    key: const Key('tmdb-match-go'),
-                    tooltip: 'Search',
-                    icon: const Icon(Icons.search),
-                    onPressed: _search,
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final (type, label) in [
-                    (TmdbMediaType.movie, 'Movie'),
-                    (TmdbMediaType.tv, 'TV show'),
-                  ])
-                    ChoiceChip(
-                      key: Key('tmdb-type-${type.name}'),
-                      label: Text(label),
-                      selected: _type == type,
-                      onSelected: (_) {
-                        setState(() => _type = type);
-                        _search();
-                      },
+            // The header scrolls when the sheet is very short (landscape, a
+            // tall status bar, the keyboard) so it never overflows.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: Text(
+                        fix ? 'Fix match' : 'Find on TMDB',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                ],
-              ),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Text(
-                  _error!,
-                  key: const Key('tmdb-match-error'),
-                  style: TextStyle(color: tk.palette.error),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: TextField(
+                        key: const Key('tmdb-match-query'),
+                        controller: _ctl,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _search(),
+                        decoration: InputDecoration(
+                          labelText: 'Search TMDB',
+                          suffixIcon: IconButton(
+                            key: const Key('tmdb-match-go'),
+                            tooltip: 'Search',
+                            icon: const Icon(Icons.search),
+                            onPressed: _search,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final (type, label) in [
+                            (TmdbMediaType.movie, 'Movie'),
+                            (TmdbMediaType.tv, 'TV show'),
+                          ])
+                            ChoiceChip(
+                              key: Key('tmdb-type-${type.name}'),
+                              label: Text(label),
+                              selected: _type == type,
+                              onSelected: (_) {
+                                setState(() => _type = type);
+                                _search();
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                        child: Text(
+                          _error!,
+                          key: const Key('tmdb-match-error'),
+                          style: TextStyle(color: tk.palette.error),
+                        ),
+                      ),
+                  ],
                 ),
               ),
+            ),
             const Divider(height: 16),
             Expanded(
               child: _loading

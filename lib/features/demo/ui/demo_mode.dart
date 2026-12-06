@@ -8,10 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
-import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
-import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
 import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/crawler/listing_client.dart';
@@ -26,6 +23,7 @@ import 'package:watchdog/features/settings/settings_target.dart';
 import 'package:watchdog/features/shell/shell_nav.dart';
 import 'package:watchdog/features/title/ui/file_actions_sheet.dart';
 import 'package:watchdog/features/title/ui/title_screen.dart';
+import 'package:watchdog/features/title/ui/title_host.dart' show titleRoute;
 import 'package:watchdog/platform/platform_api.dart';
 import 'package:watchdog/tmdb/tmdb_models.dart';
 import 'package:watchdog/tmdb/tmdb_providers.dart';
@@ -240,11 +238,7 @@ void _open(WidgetRef ref, int titleId) {
         .read(shellNavProvider)
         .content
         .currentState
-        ?.push(
-          MaterialPageRoute<void>(
-            builder: (_) => TitleScreen(titleId: titleId),
-          ),
-        ),
+        ?.push(titleRoute(TitleScreen(titleId: titleId))),
   );
 }
 
@@ -259,13 +253,11 @@ Future<DemoSetup> buildDemo(String screen) async {
   await _seed(repo);
   final env = Platform.environment;
   final settings = ThemeSettings(
-    palette:
-        allPalettes.where((p) => p.id == env['WATCHDOG_THEME']).firstOrNull ??
-        everforest,
-    followSystem: const {'omarchy', 'system'}.contains(env['WATCHDOG_THEME']),
-    shape: env['WATCHDOG_SHAPE'] == 'rounded'
-        ? ShapeMode.rounded
-        : ShapeMode.box,
+    choice: switch (env['WATCHDOG_THEME']) {
+      'light' => ThemeChoice.light,
+      'dark' => ThemeChoice.dark,
+      _ => ThemeChoice.system,
+    },
   );
   final tab = switch (screen) {
     'search' ||

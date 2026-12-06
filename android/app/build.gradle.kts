@@ -56,6 +56,14 @@ android {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "watchdog dbg"
         }
+        // Profile builds (smoothness checks on a phone: AOT like release, debug
+        // is several times slower) take the debug app's id and key, so they
+        // install over it and never touch the release app or its data.
+        maybeCreate("profile").apply {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "watchdog dbg"
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             manifestPlaceholders["appLabel"] = "watchdog"
             signingConfig = signingConfigs.findByName("release")

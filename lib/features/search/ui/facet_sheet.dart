@@ -134,8 +134,8 @@ class _FacetSheetState<T> extends State<_FacetSheet<T>> {
                             alignment: Alignment.center,
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             decoration: on
-                                ? t.selected(r: t.box ? 0 : 999)
-                                : t.plain(r: t.box ? 0 : 999),
+                                ? t.selected(r: 999)
+                                : t.plain(r: 999),
                             child: Text(
                               o.count == null
                                   ? o.label

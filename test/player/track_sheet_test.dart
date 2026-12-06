@@ -28,8 +28,8 @@ const tracks = Tracks(
   ],
 );
 
-Widget host(Widget child, {ShapeMode shape = ShapeMode.box}) => MaterialApp(
-  theme: buildTheme(everforest, shape),
+Widget host(Widget child, {AppPalette palette = claudeDark}) => MaterialApp(
+  theme: buildTheme(palette),
   home: Scaffold(body: child),
 );
 
@@ -124,7 +124,7 @@ void main() {
     final log = <String>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildTheme(everforest, ShapeMode.box),
+        theme: buildTheme(claudeDark),
         home: Builder(
           builder: (c) => TextButton(
             onPressed: () => showModalBottomSheet<void>(
@@ -148,23 +148,18 @@ void main() {
     expect(log, ['url:http://x/a.srt']);
   });
 
-  testWidgets('radio is square in Box, round in Rounded', (tester) async {
-    for (final (mode, shape) in [
-      (ShapeMode.box, BoxShape.rectangle),
-      (ShapeMode.rounded, BoxShape.circle),
-    ]) {
-      await tester.pumpWidget(host(view(), shape: mode));
+  testWidgets('radio is round in both themes', (tester) async {
+    for (final p in allPalettes) {
+      await tester.pumpWidget(host(view(), palette: p));
       await tester.pumpAndSettle();
       final c = tester.widget<Container>(
         find.byKey(const ValueKey('radio-on')).first,
       );
-      expect((c.decoration! as BoxDecoration).shape, shape);
+      expect((c.decoration! as BoxDecoration).shape, BoxShape.circle);
     }
   });
 
-  testWidgets('selected row: Box has 3px accent left edge, Rounded none', (
-    tester,
-  ) async {
+  testWidgets('selected row: highlight fill, no accent edge', (tester) async {
     BoxDecoration deco() =>
         tester
                 .widget<Container>(
@@ -181,23 +176,21 @@ void main() {
                 .decoration!
             as BoxDecoration;
     await tester.pumpWidget(host(view()));
-    expect((deco().border! as Border).left.width, 3);
-    expect(deco().color, everforest.highlight);
-    await tester.pumpWidget(host(view(), shape: ShapeMode.rounded));
+    expect(deco().color, claudeDark.highlight);
+    expect(deco().border, isNull);
+    await tester.pumpWidget(host(view(), palette: claudeLight));
     await tester.pumpAndSettle();
+    expect(deco().color, claudeLight.highlight);
     expect(deco().border, isNull);
   });
 
-  testWidgets('global sheet theme applies: Rounded shows drag handle', (
+  testWidgets('global sheet theme applies: drag handle, 24 px top corners', (
     tester,
   ) async {
-    for (final (mode, handle) in [
-      (ShapeMode.box, false),
-      (ShapeMode.rounded, true),
-    ]) {
+    for (final p in allPalettes) {
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildTheme(everforest, mode),
+          theme: buildTheme(p),
           home: Builder(
             builder: (c) => TextButton(
               onPressed: () => showModalBottomSheet<void>(
@@ -215,8 +208,18 @@ void main() {
         find.byWidgetPredicate(
           (w) => w.runtimeType.toString().contains('DragHandle'),
         ),
-        handle ? findsOneWidget : findsNothing,
+        findsOneWidget,
       );
+      final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+      expect(
+        Theme.of(tester.element(find.byType(BottomSheet)))
+            .bottomSheetTheme
+            .shape,
+        const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      );
+      expect(sheet.showDragHandle, isTrue);
       Navigator.of(tester.element(find.byType(BottomSheet))).pop();
       await tester.pumpAndSettle();
     }

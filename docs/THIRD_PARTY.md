@@ -169,10 +169,9 @@ Notes: `flutter`, `flutter_localizations`, `flutter_web_plugins`, `flutter_test`
 
 | Font | Source | License |
 |---|---|---|
-| JetBrains Mono (variable) | https://github.com/JetBrains/JetBrainsMono | SIL OFL 1.1 (`assets/fonts/OFL-JetBrainsMono.txt`) |
 | Inter (variable) | https://github.com/rsms/inter | SIL OFL 1.1 (`assets/fonts/OFL-Inter.txt`) |
 
-Both were taken unmodified from the google/fonts repository (`ofl/jetbrainsmono`, `ofl/inter`) and renamed only to drop brackets from the file names. They are bundled because desktop Flutter does not resolve system fonts by family name.
+It was taken unmodified from the google/fonts repository (`ofl/inter`) and renamed only to drop brackets from the file name. It is bundled because desktop Flutter does not resolve system fonts by family name.
 
 ## Bundled non-code assets
 

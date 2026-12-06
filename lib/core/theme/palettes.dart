@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'omarchy_palettes.g.dart';
-
-/// Omarchy palette tokens (CLAUDE.md "Themes").
+/// Colour tokens of one theme (CLAUDE.md "Themes").
 class AppPalette {
   const AppPalette({
     required this.id,
@@ -36,61 +34,40 @@ class AppPalette {
       error;
 }
 
-const tokyoNight = AppPalette(
-  id: 'tokyo',
-  name: 'Tokyo Night',
-  dark: true,
-  bg: Color(0xFF1A1B26),
-  bar: Color(0xFF16161E),
-  card: Color(0xFF24283B),
-  highlight: Color(0xFF292E42),
-  border: Color(0xFF414868),
-  text: Color(0xFFC0CAF5),
-  muted: Color(0xFF9AA5CE),
-  accent: Color(0xFF7AA2F7),
-  onAccent: Color(0xFF16161E),
-  ok: Color(0xFF9ECE6A),
-  error: Color(0xFFF7768E),
-);
-
-const everforest = AppPalette(
-  id: 'everforest',
-  name: 'Everforest',
-  dark: true,
-  bg: Color(0xFF2D353B),
-  bar: Color(0xFF232A2E),
-  card: Color(0xFF343F44),
-  highlight: Color(0xFF3D484D),
-  border: Color(0xFF56635F),
-  text: Color(0xFFD3C6AA),
-  muted: Color(0xFFA6B0A0),
-  accent: Color(0xFFA7C080),
-  onAccent: Color(0xFF232A2E),
-  ok: Color(0xFFA7C080),
-  error: Color(0xFFE67E80),
-);
-
-const catppuccinLatte = AppPalette(
-  id: 'latte',
-  name: 'Catppuccin Latte',
+/// Warm paper light theme with a terracotta accent.
+const claudeLight = AppPalette(
+  id: 'light',
+  name: 'Light',
   dark: false,
-  bg: Color(0xFFEFF1F5),
-  bar: Color(0xFFE6E9EF),
-  card: Color(0xFFE6E9EF),
-  highlight: Color(0xFFDCE0E8),
-  border: Color(0xFFBCC0CC),
-  text: Color(0xFF4C4F69),
-  muted: Color(0xFF5C5F77),
-  accent: Color(0xFF1E66F5),
-  onAccent: Color(0xFFEFF1F5),
-  ok: Color(0xFF40A02B),
-  error: Color(0xFFD20F39),
+  bg: Color(0xFFFAF9F5),
+  bar: Color(0xFFF5F4ED),
+  card: Color(0xFFFFFFFF),
+  highlight: Color(0xFFEFEDE4),
+  border: Color(0xFFE3E0D3),
+  text: Color(0xFF141413),
+  muted: Color(0xFF6B6A64),
+  accent: Color(0xFFB5532F),
+  onAccent: Color(0xFFFFFFFF),
+  ok: Color(0xFF2E7D4F),
+  error: Color(0xFFB3261E),
 );
 
-/// Hand-tuned first, then the generated Omarchy built-ins.
-const allPalettes = [
-  everforest,
-  tokyoNight,
-  catppuccinLatte,
-  ...omarchyPalettes,
-];
+/// Warm charcoal dark theme with a coral accent.
+const claudeDark = AppPalette(
+  id: 'dark',
+  name: 'Dark',
+  dark: true,
+  bg: Color(0xFF262624),
+  bar: Color(0xFF1F1E1D),
+  card: Color(0xFF30302E),
+  highlight: Color(0xFF3A3A37),
+  border: Color(0xFF4A4A46),
+  text: Color(0xFFFAF9F5),
+  muted: Color(0xFFA8A69C),
+  accent: Color(0xFFD97757),
+  onAccent: Color(0xFF1F1E1D),
+  ok: Color(0xFF7FBF8E),
+  error: Color(0xFFF28B82),
+);
+
+const allPalettes = [claudeLight, claudeDark];

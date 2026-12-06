@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/features/update/apk_installer.dart';
 import 'package:watchdog/features/update/release.dart';
 import 'package:watchdog/features/update/update_prefs.dart';
@@ -227,7 +227,7 @@ void main() {
       WidgetTester tester, {
       required _Service service,
       required _Installer installer,
-      ShapeMode shape = ShapeMode.box,
+      AppPalette palette = claudeDark,
     }) async {
       await tester.pumpWidget(
         host(
@@ -241,7 +241,7 @@ void main() {
               ),
             ),
           ),
-          shape: shape,
+          palette: palette,
           overrides: [
             platformApiProvider.overrideWithValue(platform),
             updateServiceProvider.overrideWithValue(service),
@@ -371,7 +371,7 @@ void main() {
       expect(width(tester), lessThanOrEqualTo(560));
     });
 
-    for (final shape in ShapeMode.values) {
+    for (final palette in allPalettes) {
       for (final scale in textScales) {
         Future<void> fits(WidgetTester tester, Size size) async {
           useView(tester, size, textScale: scale);
@@ -380,7 +380,7 @@ void main() {
             tester,
             service: svc,
             installer: _Installer(can: false),
-            shape: shape,
+            palette: palette,
           );
           expect(tester.takeException(), isNull);
           expect(width(tester), lessThanOrEqualTo(size.width));
@@ -399,13 +399,13 @@ void main() {
 
         for (final size in const [Size(360, 640), Size(915, 412)]) {
           testWidgets(
-            'touch fits ${size.width}x${size.height} ${shape.name} x$scale',
+            'touch fits ${size.width}x${size.height} ${palette.id} x$scale',
             (tester) => fits(tester, size),
           );
         }
         for (final size in const [Size(360, 480), Size(800, 400)]) {
           testWidgets(
-            'pointer fits ${size.width}x${size.height} ${shape.name} x$scale',
+            'pointer fits ${size.width}x${size.height} ${palette.id} x$scale',
             (tester) => fits(tester, size),
             variant: pointer,
           );

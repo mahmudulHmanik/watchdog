@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/layout/adaptive.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 
 import 'harness.dart';
 
@@ -187,15 +187,15 @@ void main() {
       expect((d.mainAxisSpacing, d.crossAxisSpacing), (g.gap, g.gap));
     });
 
-    for (final shape in ShapeMode.values) {
-      testWidgets('a two-line card fits the extent (${shape.name})', (t) async {
+    for (final palette in allPalettes) {
+      testWidgets('a two-line card fits the extent (${palette.id})', (t) async {
         for (final size in [...touchSizes, ...pointerSizes]) {
           for (final scale in [1.0, ...textScales]) {
             useView(t, size, textScale: scale);
             late PosterGridSpec spec;
             await t.pumpWidget(
               host(
-                shape: shape,
+                palette: palette,
                 Scaffold(
                   body: LayoutBuilder(
                     builder: (context, c) {

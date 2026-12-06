@@ -4,7 +4,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/ui/actions_menu.dart';
 
@@ -36,7 +35,7 @@ var _built = 0;
 var _taps = 0;
 
 /// A card with a menu, inside a nested navigator.
-Future<void> _pump(WidgetTester t, {ShapeMode shape = ShapeMode.box}) async {
+Future<void> _pump(WidgetTester t, {AppPalette palette = claudeDark}) async {
   _ran.clear();
   _built = 0;
   _taps = 0;
@@ -44,7 +43,7 @@ Future<void> _pump(WidgetTester t, {ShapeMode shape = ShapeMode.box}) async {
   addTearDown(_focus.dispose);
   await t.pumpWidget(
     host(
-      shape: shape,
+      palette: palette,
       Navigator(
         onGenerateRoute: (_) => MaterialPageRoute<void>(
           builder: (context) {
@@ -104,7 +103,7 @@ void main() {
       );
       expect(
         t.widget<ListTile>(find.widgetWithText(ListTile, 'Remove')).textColor,
-        everforest.error,
+        claudeDark.error,
       );
       await t.tap(find.text('Download'));
       await t.pumpAndSettle();
@@ -145,12 +144,12 @@ void main() {
       expect(_ran, ['play']);
     });
 
-    for (final shape in ShapeMode.values) {
-      testWidgets('fits a small phone at large text (${shape.name})', (
+    for (final palette in allPalettes) {
+      testWidgets('fits a small phone at large text (${palette.id})', (
         t,
       ) async {
         useView(t, const Size(360, 640), textScale: 2);
-        await _pump(t, shape: shape);
+        await _pump(t, palette: palette);
         unawaited(showActions(_anchor, _actions()));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
@@ -174,7 +173,7 @@ void main() {
       expect(t.widget<PopupMenuItem<int>>(_item('Download')).enabled, isFalse);
       expect(
         t.widget<Text>(find.text('Remove')).style?.color,
-        everforest.error,
+        claudeDark.error,
       );
       await t.tap(find.text('Download'));
       await t.pumpAndSettle();
@@ -251,12 +250,12 @@ void main() {
       }, variant: pointer);
     }
 
-    for (final shape in ShapeMode.values) {
-      testWidgets('fits a small window at large text (${shape.name})', (
+    for (final palette in allPalettes) {
+      testWidgets('fits a small window at large text (${palette.id})', (
         t,
       ) async {
         useView(t, const Size(360, 480), textScale: 2);
-        await _pump(t, shape: shape);
+        await _pump(t, palette: palette);
         unawaited(showActions(_anchor, _actions(), at: const Offset(340, 460)));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);

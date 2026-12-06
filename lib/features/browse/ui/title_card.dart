@@ -74,7 +74,7 @@ class PlayGlyph extends StatelessWidget {
         borderRadius: t.radius(999),
         border: Border.all(
           color: highlighted ? t.accent : Colors.transparent,
-          width: t.box ? 2 : 1,
+          width: 1,
         ),
       ),
       child: Padding(
@@ -253,8 +253,7 @@ class _CardFrameState extends State<CardFrame> {
   );
 }
 
-/// Box: an accent border under the mouse or the focus. Rounded: the mouse lifts
-/// the artwork, the focus rings it.
+/// The mouse lifts the artwork; the keyboard focus rings it.
 class _Art extends StatelessWidget {
   const _Art({
     required this.hovered,
@@ -268,8 +267,8 @@ class _Art extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final radius = t.radius(10);
-    final ring = focused || (t.box && hovered);
-    final lift = !t.box && hovered;
+    final ring = focused;
+    final lift = hovered;
     // Every property stays non-null, so the artwork is never remounted.
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),

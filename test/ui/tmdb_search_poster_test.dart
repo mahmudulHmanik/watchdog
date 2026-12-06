@@ -50,7 +50,7 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-            theme: buildTheme(everforest, ShapeMode.box),
+            theme: buildTheme(claudeDark),
             home: Scaffold(
               body: TitleTile(title(poster: poster, tmdb: tmdb)),
             ),

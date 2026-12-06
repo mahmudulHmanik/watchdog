@@ -1,60 +1,65 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'app_theme.dart';
-import 'palettes.dart';
+/// Which look the user wants; [system] follows the OS light/dark mode.
+enum ThemeChoice { system, light, dark }
+
+/// Ids of the removed palettes that were light themes (from the old
+/// 23-palette list); an explicit saved one of these maps to [ThemeChoice.light].
+const _legacyLightPalettes = {
+  'latte',
+  'flexoki-light',
+  'lupine',
+  'rose-pine',
+  'white',
+};
 
 class ThemeSettings {
   const ThemeSettings({
-    this.palette = everforest,
-    this.shape = ShapeMode.box,
-    this.followSystem = true,
+    this.choice = ThemeChoice.system,
     this.askExternalPlayer = true,
   });
-  final AppPalette palette;
-  final ShapeMode shape;
-
-  /// Auto theme (default): live Omarchy theme when present, else system
-  /// light/dark. [palette] is only used when this is false.
-  final bool followSystem;
+  final ThemeChoice choice;
 
   /// UI preference: ask which external player each time (else last used).
   final bool askExternalPlayer;
 
-  ThemeSettings copyWith({
-    AppPalette? palette,
-    ShapeMode? shape,
-    bool? followSystem,
-    bool? askExternalPlayer,
-  }) => ThemeSettings(
-    palette: palette ?? this.palette,
-    shape: shape ?? this.shape,
-    followSystem: followSystem ?? this.followSystem,
-    askExternalPlayer: askExternalPlayer ?? this.askExternalPlayer,
-  );
+  ThemeSettings copyWith({ThemeChoice? choice, bool? askExternalPlayer}) =>
+      ThemeSettings(
+        choice: choice ?? this.choice,
+        askExternalPlayer: askExternalPlayer ?? this.askExternalPlayer,
+      );
 
   Map<String, Object?> toJson() => {
-    'palette': palette.id,
-    'shape': shape.name,
-    'followSystem': followSystem,
+    'choice': choice.name,
     'askExternalPlayer': askExternalPlayer,
   };
 
-  /// Unknown/missing values fall back to defaults (follow system, Box).
-  factory ThemeSettings.fromJson(Map<String, Object?> j) => ThemeSettings(
-    palette:
-        allPalettes.where((p) => p.id == j['palette']).firstOrNull ??
-        everforest,
-    shape:
-        ShapeMode.values.where((s) => s.name == j['shape']).firstOrNull ??
-        ShapeMode.box,
-    followSystem: j.containsKey('followSystem')
-        ? j['followSystem'] != false
-        // Legacy files: followOmarchy:true or no stored palette => follow;
-        // an explicit stored palette stays explicit.
-        : j['followOmarchy'] == true || !j.containsKey('palette'),
-    askExternalPlayer: j['askExternalPlayer'] != false,
-  );
+  /// Never throws. Old files hold `palette` / `shape` / `followSystem`: follow
+  /// the system when they said so or named no palette, else the saved palette
+  /// maps to light (it was a light one) or dark.
+  factory ThemeSettings.fromJson(Map<String, Object?> j) {
+    final saved = ThemeChoice.values
+        .where((c) => c.name == j['choice'])
+        .firstOrNull;
+    final ThemeChoice choice;
+    if (saved != null) {
+      choice = saved;
+    } else {
+      final follows = j.containsKey('followSystem')
+          ? j['followSystem'] != false
+          : j['followOmarchy'] == true || !j.containsKey('palette');
+      choice = follows
+          ? ThemeChoice.system
+          : _legacyLightPalettes.contains(j['palette'])
+          ? ThemeChoice.light
+          : ThemeChoice.dark;
+    }
+    return ThemeSettings(
+      choice: choice,
+      askExternalPlayer: j['askExternalPlayer'] != false,
+    );
+  }
 }
 
 abstract interface class ThemeStore {

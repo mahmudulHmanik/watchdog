@@ -57,6 +57,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final list = (q, filter);
     return Scaffold(
       key: const Key('search-screen'),
+      // The box is at the top and the keyboard covers the foot of the results:
+      // the results are not laid out again on every frame of its animation.
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
         // The same children at every size, so a resize keeps the results.

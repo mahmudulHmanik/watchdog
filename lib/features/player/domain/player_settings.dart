@@ -16,6 +16,7 @@ class PlayerSettings {
     this.subtitleStyle = const SubtitleStyle(),
     this.hwdec = HwdecMode.auto,
     this.hwdecAutoOff = false,
+    this.volume,
   });
   final String? preferredAudio;
   final bool autoplayNext;
@@ -27,12 +28,17 @@ class PlayerSettings {
   /// with [HwdecMode.off].
   final bool hwdecAutoOff;
 
+  /// Player volume (0-100) the desktop player starts at; null = never set.
+  /// Android's system media volume is in charge there and is not stored.
+  final double? volume;
+
   PlayerSettings copyWith({
     Object? preferredAudio = _keep,
     bool? autoplayNext,
     SubtitleStyle? subtitleStyle,
     HwdecMode? hwdec,
     bool? hwdecAutoOff,
+    Object? volume = _keep,
   }) => PlayerSettings(
     preferredAudio: identical(preferredAudio, _keep)
         ? this.preferredAudio
@@ -41,6 +47,7 @@ class PlayerSettings {
     subtitleStyle: subtitleStyle ?? this.subtitleStyle,
     hwdec: hwdec ?? this.hwdec,
     hwdecAutoOff: hwdecAutoOff ?? this.hwdecAutoOff,
+    volume: identical(volume, _keep) ? this.volume : volume as double?,
   );
 
   static const _keep = Object();
@@ -51,6 +58,7 @@ class PlayerSettings {
     'subtitleStyle': subtitleStyle.toJson(),
     'hwdec': hwdec.name,
     'hwdecAutoOff': hwdecAutoOff,
+    'volume': volume,
   };
 
   factory PlayerSettings.fromJson(Map<String, Object?> j) {
@@ -67,6 +75,9 @@ class PlayerSettings {
       subtitleStyle: SubtitleStyle.fromJson(j['subtitleStyle']),
       hwdec: hw,
       hwdecAutoOff: hw == HwdecMode.off && j['hwdecAutoOff'] == true,
+      volume: j['volume'] is num && (j['volume'] as num).isFinite
+          ? (j['volume'] as num).toDouble().clamp(0.0, 100.0)
+          : null,
     );
   }
 }

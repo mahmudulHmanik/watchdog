@@ -10,8 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/layout/adaptive.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/ui_prefs.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
@@ -112,7 +112,7 @@ class _Rig {
 
   Future<void> pump({
     Size size = const Size(1280, 720),
-    ShapeMode shape = ShapeMode.box,
+    AppPalette palette = claudeDark,
     double textScale = 1,
     int tab = tabSearch,
     BrowseFilter? preset,
@@ -138,7 +138,7 @@ class _Rig {
           tabs: [Scaffold(), SearchScreen(), Scaffold(), Scaffold()],
           topSearch: TopSearch(),
         ),
-        shape: shape,
+        palette: palette,
         overrides: [
           ...testOverrides(repo, FakePlatform(), FakeActions()),
           indexServiceProvider.overrideWithValue(FakeIndex(state)),
@@ -224,7 +224,7 @@ void main() {
     Future<void> walk(
       WidgetTester t,
       Size size,
-      ShapeMode shape,
+      AppPalette palette,
       double scale,
     ) async {
       final rig = _Rig(t);
@@ -233,7 +233,7 @@ void main() {
       final compact = chromeFor(size, pointer: mouse) == Chrome.compact;
       await rig.pump(
         size: size,
-        shape: shape,
+        palette: palette,
         textScale: scale,
         state: compact ? _firstRun : idle,
       );
@@ -280,20 +280,20 @@ void main() {
       expect(t.takeException(), isNull);
     }
 
-    for (final shape in ShapeMode.values) {
+    for (final palette in allPalettes) {
       for (final scale in textScales) {
         for (final size in touchSizes) {
           testWidgets(
             'touch ${size.width.toInt()}x${size.height.toInt()} '
-            '${shape.name} x$scale',
-            (t) => walk(t, size, shape, scale),
+            '${palette.id} x$scale',
+            (t) => walk(t, size, palette, scale),
           );
         }
         for (final size in pointerSizes) {
           testWidgets(
             'pointer ${size.width.toInt()}x${size.height.toInt()} '
-            '${shape.name} x$scale',
-            (t) => walk(t, size, shape, scale),
+            '${palette.id} x$scale',
+            (t) => walk(t, size, palette, scale),
             variant: pointer,
           );
         }
@@ -301,14 +301,14 @@ void main() {
     }
 
     // The top bar is at its fullest while indexing.
-    for (final shape in ShapeMode.values) {
-      testWidgets('the narrowest rail while indexing (${shape.name})', (
+    for (final palette in allPalettes) {
+      testWidgets('the narrowest rail while indexing (${palette.id})', (
         t,
       ) async {
         final rig = _Rig(t);
         await rig.pump(
           size: const Size(640, 480),
-          shape: shape,
+          palette: palette,
           textScale: 2,
           state: _firstRun,
         );

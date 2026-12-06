@@ -39,7 +39,7 @@ class FilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final r = t.box ? 0.0 : 999.0;
+    const r = 999.0;
     final k = name ?? label;
     final what = k == 'OrigLanguage' ? 'original language' : k.toLowerCase();
     Widget icon = Padding(

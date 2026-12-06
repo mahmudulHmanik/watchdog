@@ -60,4 +60,35 @@ void main() {
     }
     expect(find.text('Open in external player'), findsNothing);
   });
+
+  testWidgets('no onClose: no Close button, the rest stays', (t) async {
+    await t.pumpWidget(
+      host(
+        PlayerErrorCard(
+          message: "Can't open this file.",
+          hasNext: true,
+          onRetry: () {},
+          onSkip: () {},
+        ),
+      ),
+    );
+    expect(find.text('Close'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+  });
+
+  testWidgets('onClose is what Close calls', (t) async {
+    var closed = 0;
+    await t.pumpWidget(
+      host(
+        PlayerErrorCard(
+          message: "Can't open this file.",
+          onRetry: () {},
+          onClose: () => closed++,
+        ),
+      ),
+    );
+    await t.tap(find.text('Close'));
+    expect(closed, 1);
+  });
 }

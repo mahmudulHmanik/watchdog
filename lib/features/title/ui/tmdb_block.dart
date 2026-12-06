@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:watchdog/features/browse/ui/app_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
@@ -14,6 +17,7 @@ import 'package:watchdog/tmdb/tmdb_sync.dart';
 
 import '../tmdb_title_providers.dart';
 import 'tmdb_match_sheet.dart';
+import 'watch_layout.dart';
 
 /// Show the search tab filtered by [f] (genre / actor tap).
 void openSearchWith(BuildContext context, WidgetRef ref, BrowseFilter f) {
@@ -65,8 +69,10 @@ String formatRuntime(int minutes) {
   return m == 0 ? '${h}h' : '${h}h ${m}m';
 }
 
-/// Everything TMDB adds below the title header. Shows nothing for events and
-/// while the key setting is still loading.
+/// Everything TMDB adds below the title block: tagline, overview, genres and
+/// cast, or one line saying why there is none (no key, looking up, failed,
+/// unmatched). Shows nothing for events and while the key setting is still
+/// loading.
 class TmdbBlock extends ConsumerWidget {
   const TmdbBlock(this.t, {super.key});
   final MediaTitle t;
@@ -75,20 +81,24 @@ class TmdbBlock extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cfg = ref.watch(tmdbConfigProvider).value;
     if (cfg == null || t.kind == TitleKind.event) return const SizedBox();
+    final pad = PagePad.of(context);
     if (cfg.auth == null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: InkWell(
-          key: const Key('tmdb-hint'),
-          onTap: () => openSettingsTab(context, ref),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              'Add a TMDB key in Settings for details',
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                decoration: TextDecoration.underline,
+        padding: EdgeInsets.fromLTRB(pad, 0, pad, 8),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: InkWell(
+            key: const Key('tmdb-hint'),
+            onTap: () => openSettingsTab(context, ref),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Add a TMDB key in Settings for details',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  decoration: TextDecoration.underline,
+                ),
               ),
             ),
           ),
@@ -109,8 +119,9 @@ class TmdbBlock extends ConsumerWidget {
   }
 }
 
-/// Fixed-height row for the states without details, so the area does not
-/// jump between loading, unmatched and failed.
+/// One line (at least 48 px, so the area does not jump between loading,
+/// unmatched and failed) for the states without details; it wraps under big
+/// text.
 class _StatusRow extends ConsumerWidget {
   const _StatusRow(this.t, {required this.loading, this.failed});
   final MediaTitle t;
@@ -121,6 +132,7 @@ class _StatusRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final style = TextStyle(fontSize: 13, color: muted);
+    final pad = PagePad.of(context);
     Widget child;
     if (loading) {
       child = Row(
@@ -132,22 +144,37 @@ class _StatusRow extends ConsumerWidget {
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           const SizedBox(width: 10),
-          Text('Looking up on TMDB...', style: style),
-        ],
-      );
-    } else if (failed != null) {
-      child = Row(
-        key: const Key('tmdb-failed'),
-        children: [
-          Icon(Icons.cloud_off, size: 16, color: muted),
-          const SizedBox(width: 8),
-          Expanded(
+          Flexible(
             child: Text(
-              tmdbErrorText(failed!),
+              'Looking up on TMDB...',
               style: style,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
+          ),
+        ],
+      );
+    } else if (failed != null) {
+      // Wraps under big text: the button drops under the message.
+      child = Wrap(
+        key: const Key('tmdb-failed'),
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.cloud_off, size: 16, color: muted),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  tmdbErrorText(failed!),
+                  style: style,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           TextButton(
             key: const Key('tmdb-retry'),
@@ -157,10 +184,12 @@ class _StatusRow extends ConsumerWidget {
         ],
       );
     } else {
-      child = Row(
+      child = Wrap(
         key: const Key('tmdb-unmatched'),
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(child: Text('No match on TMDB', style: style)),
+          Text('No match on TMDB', style: style),
           TextButton(
             key: const Key('tmdb-find'),
             onPressed: () => showTmdbMatchSheet(context, t),
@@ -170,12 +199,18 @@ class _StatusRow extends ConsumerWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: SizedBox(height: 44, child: child),
+      padding: EdgeInsets.symmetric(horizontal: pad),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Align(alignment: Alignment.centerLeft, child: child),
+      ),
     );
   }
 }
 
+/// The tagline, a two-line overview, genre chips and the cast. The facts
+/// (rating, runtime, original language) are in the title block, "Fix match" is
+/// among the action chips.
 class TmdbDetailsView extends ConsumerWidget {
   const TmdbDetailsView(this.t, this.info, {super.key});
   final MediaTitle t;
@@ -184,49 +219,23 @@ class TmdbDetailsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final tk = context.tokens;
-    final meta = <Widget>[
-      if (info.rating != null)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.star, size: 16, color: tk.accent),
-            const SizedBox(width: 4),
-            Text(
-              '${info.rating!.toStringAsFixed(1)}/10',
-              key: const Key('tmdb-rating'),
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-      if (info.runtime != null)
-        Text(formatRuntime(info.runtime!), key: const Key('tmdb-runtime')),
-      if (info.originalLanguage != null)
-        Text(
-          'Original: ${languageName(info.originalLanguage!)}',
-          key: const Key('tmdb-lang'),
-        ),
-    ];
+    final pad = PagePad.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (info.tagline != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: EdgeInsets.fromLTRB(pad, 4, pad, 8),
             child: Text(
               info.tagline!,
               key: const Key('tmdb-tagline'),
               style: TextStyle(fontStyle: FontStyle.italic, color: muted),
             ),
           ),
-        if (meta.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Wrap(spacing: 16, runSpacing: 4, children: meta),
-          ),
+        if (info.overview != null) _Overview(info.overview!),
         if (info.genres.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: EdgeInsets.fromLTRB(pad, 0, pad, 8),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -244,17 +253,22 @@ class TmdbDetailsView extends ConsumerWidget {
               ],
             ),
           ),
-        if (info.overview != null) _Overview(info.overview!),
         if (info.cast.isNotEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text('Cast', style: TextStyle(fontWeight: FontWeight.w700)),
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
+            child: Semantics(
+              header: true,
+              child: const Text(
+                'Cast',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
           SizedBox(
-            height: 132,
+            height: _castHeight(MediaQuery.textScalerOf(context)),
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: math.max(0, pad - 4)),
               itemCount: info.cast.length,
               itemBuilder: (context, i) => _CastTile(
                 info.cast[i],
@@ -267,20 +281,13 @@ class TmdbDetailsView extends ConsumerWidget {
             ),
           ),
         ],
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-          child: TextButton.icon(
-            key: const Key('tmdb-fix'),
-            icon: const Icon(Icons.manage_search, size: 18),
-            label: const Text('Fix match'),
-            onPressed: () => showTmdbMatchSheet(context, t),
-          ),
-        ),
       ],
     );
   }
 }
 
+/// Two lines of the overview (at most [Dim.prose] wide) and, when there is
+/// more, "more" / "less".
 class _Overview extends StatefulWidget {
   const _Overview(this.text);
   final String text;
@@ -293,19 +300,68 @@ class _OverviewState extends State<_Overview> {
   bool _open = false;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    key: const Key('tmdb-overview'),
-    onTap: () => setState(() => _open = !_open),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Text(
-        widget.text,
-        maxLines: _open ? null : 5,
-        overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final pad = PagePad.of(context);
+    final style = DefaultTextStyle.of(context).style;
+    final accent = context.tokens.accent;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 0, pad, 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: Dim.prose),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final painter = TextPainter(
+                text: TextSpan(text: widget.text, style: style),
+                maxLines: 2,
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout(maxWidth: c.maxWidth);
+              final more = painter.didExceedMaxLines;
+              painter.dispose();
+              return InkWell(
+                key: const Key('tmdb-overview'),
+                onTap: more || _open
+                    ? () => setState(() => _open = !_open)
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.text,
+                      maxLines: _open ? null : 2,
+                      overflow: _open
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                    ),
+                    if (more || _open)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          _open ? 'less' : 'more',
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
+
+/// A cast tile: the photo, two lines for the name and one for the character,
+/// which grow with the text size.
+double _castHeight(TextScaler scaler) =>
+    (8 + 64 + 4 + 1.45 * (2 * scaler.scale(12) + scaler.scale(11)) + 4)
+        .ceilToDouble();
 
 class _CastTile extends StatelessWidget {
   const _CastTile(this.c, {required this.onTap});
@@ -383,14 +439,26 @@ class _CastTile extends StatelessWidget {
   }
 }
 
-/// 16:9-ish backdrop that fades into the page background.
+/// Backdrop artwork. [fill]: fills the box it is given (the player slot's
+/// preview); otherwise a 180 px band that fades into the page background.
 class TmdbBackdrop extends StatelessWidget {
-  const TmdbBackdrop(this.url, {super.key});
+  const TmdbBackdrop(this.url, {super.key, this.fill = false});
   final String url;
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
+    final image = AppImage(
+      url,
+      cacheWidth: 1080,
+      fallback: ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      ),
+    );
+    if (fill) {
+      return SizedBox.expand(key: const Key('tmdb-backdrop'), child: image);
+    }
     return SizedBox(
       key: const Key('tmdb-backdrop'),
       height: 180,
@@ -398,13 +466,7 @@ class TmdbBackdrop extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AppImage(
-            url,
-            cacheWidth: 1080,
-            fallback: ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerHigh,
-            ),
-          ),
+          image,
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(

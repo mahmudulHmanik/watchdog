@@ -3,13 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../layout/adaptive.dart';
 import 'palettes.dart';
 
-enum ShapeMode { box, rounded }
-
-/// Extra palette tokens + shape flag for custom widgets.
+/// Extra palette tokens for custom widgets. One shape language: pills and
+/// soft rounded corners, thin borders.
 class AppTokens extends ThemeExtension<AppTokens> {
-  const AppTokens(this.palette, this.box);
+  const AppTokens(this.palette);
   final AppPalette palette;
-  final bool box;
 
   Color get badge => palette.bar.withValues(alpha: 0.9);
   Color get okBg => palette.ok.withValues(alpha: 0.18);
@@ -17,14 +15,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get border => palette.border;
   Color get accent => palette.accent;
 
-  /// Radius for cards/thumbs in this shape mode.
-  BorderRadius radius([double r = 12]) =>
-      box ? BorderRadius.zero : BorderRadius.circular(r);
+  /// Corner radius for cards/thumbs (pass 999 for a pill).
+  BorderRadius radius([double r = 12]) => BorderRadius.circular(r);
 
-  /// Selected look: Box = transparent + 2px accent border; Rounded = hi fill.
+  /// Selected look: highlight fill and a 1 px accent border.
   BoxDecoration selected({double r = 12}) => BoxDecoration(
-    color: box ? Colors.transparent : palette.highlight,
-    border: Border.all(color: palette.accent, width: box ? 2 : 1),
+    color: palette.highlight,
+    border: Border.all(color: palette.accent),
     borderRadius: radius(r),
   );
 
@@ -44,14 +41,12 @@ extension AppTokensX on BuildContext {
   AppTokens get tokens => Theme.of(this).extension<AppTokens>()!;
 }
 
-/// Bundled families (assets/fonts, variable). Old system names stay only as
-/// fallbacks; scripts the fonts lack fall through to system fonts.
-const _boxFallback = ['CaskaydiaMono Nerd Font', 'JetBrains Mono', 'monospace'];
-const _roundedFallback = <String>[];
+/// Bundled family (assets/fonts, variable). Scripts Inter lacks fall through
+/// to the system fonts.
+const _family = 'Inter';
 
-/// Builds the Material 3 theme for [p] in shape mode [s].
-ThemeData buildTheme(AppPalette p, ShapeMode s) {
-  final box = s == ShapeMode.box;
+/// Builds the Material 3 theme for [p].
+ThemeData buildTheme(AppPalette p) {
   final scheme = ColorScheme(
     brightness: p.dark ? Brightness.dark : Brightness.light,
     primary: p.accent,
@@ -74,37 +69,45 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
     outlineVariant: p.border,
   );
 
-  final r = box ? BorderRadius.zero : BorderRadius.circular(12);
-  final shape = RoundedRectangleBorder(borderRadius: r);
-  final selectedBorder = BorderSide(color: p.accent, width: 2);
+  const pill = StadiumBorder();
+  final card = BorderRadius.circular(16);
   final plainBorder = BorderSide(color: p.border);
-  OutlinedBorder chipShape = box
-      ? const RoundedRectangleBorder()
-      : const StadiumBorder();
-  final family = box ? 'JetBrainsMono' : 'Inter';
-  final fallback = box ? _boxFallback : _roundedFallback;
+  final selectedBorder = BorderSide(color: p.accent);
+  final ring = BorderSide(color: p.accent, width: 2);
+  // Keyboard focus shows a 2 px accent ring; [base] is the resting border.
+  WidgetStateProperty<BorderSide?> side(
+    BorderSide? base, {
+    bool pick = false,
+  }) => WidgetStateProperty.resolveWith(
+    (st) => st.contains(WidgetState.focused)
+        ? ring
+        : pick && st.contains(WidgetState.selected)
+        ? selectedBorder
+        : base,
+  );
   // For themes whose style replaces the ambient one: the font must come along.
   TextStyle label(Color c, {double size = 12, FontWeight? weight}) => TextStyle(
-    fontFamily: family,
-    fontFamilyFallback: fallback,
+    fontFamily: _family,
     fontSize: size,
     fontWeight: weight ?? FontWeight.w400,
     color: c,
   );
-  final indicatorColor = box ? Colors.transparent : p.highlight;
-  final ShapeBorder indicatorShape = box
-      ? RoundedRectangleBorder(side: selectedBorder)
-      : const StadiumBorder();
-  final floating = RoundedRectangleBorder(borderRadius: r, side: plainBorder);
+  // Disabled controls fade, like Material's own.
+  Color dim(Set<WidgetState> st, Color c) =>
+      st.contains(WidgetState.disabled) ? c.withValues(alpha: 0.38) : c;
+  final indicatorColor = p.highlight;
+  final floating = RoundedRectangleBorder(
+    borderRadius: card,
+    side: plainBorder,
+  );
 
   return ThemeData(
     useMaterial3: true,
-    extensions: [AppTokens(p, box)],
+    extensions: [AppTokens(p)],
     colorScheme: scheme,
     scaffoldBackgroundColor: p.bg,
     canvasColor: p.bg,
-    fontFamily: family,
-    fontFamilyFallback: fallback,
+    fontFamily: _family,
     appBarTheme: AppBarThemeData(
       backgroundColor: p.bar,
       foregroundColor: p.text,
@@ -115,7 +118,7 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
       height: 72,
       backgroundColor: p.bar,
       indicatorColor: indicatorColor,
-      indicatorShape: indicatorShape,
+      indicatorShape: pill,
       iconTheme: WidgetStateProperty.resolveWith(
         (st) => IconThemeData(
           color: st.contains(WidgetState.selected) ? p.accent : p.muted,
@@ -138,7 +141,7 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
       labelType: NavigationRailLabelType.all,
       useIndicator: true,
       indicatorColor: indicatorColor,
-      indicatorShape: indicatorShape,
+      indicatorShape: pill,
       selectedIconTheme: IconThemeData(color: p.accent),
       unselectedIconTheme: IconThemeData(color: p.muted),
       selectedLabelTextStyle: label(p.accent, weight: FontWeight.w600),
@@ -148,22 +151,18 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
       backgroundColor: p.bar,
       elevation: 0,
       width: Dim.guide,
-      shape: box
-          ? Border(right: plainBorder)
-          : const RoundedRectangleBorder(
-              borderRadius: BorderRadius.horizontal(right: Radius.circular(14)),
-            ),
-      endShape: box
-          ? Border(left: plainBorder)
-          : const RoundedRectangleBorder(
-              borderRadius: BorderRadius.horizontal(left: Radius.circular(14)),
-            ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
+      ),
+      endShape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(left: Radius.circular(24)),
+      ),
     ),
     navigationDrawerTheme: NavigationDrawerThemeData(
       backgroundColor: p.bar,
       elevation: 0,
       indicatorColor: indicatorColor,
-      indicatorShape: indicatorShape,
+      indicatorShape: pill,
       iconTheme: WidgetStateProperty.resolveWith(
         (st) => IconThemeData(
           color: st.contains(WidgetState.selected) ? p.accent : p.muted,
@@ -190,12 +189,12 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
       decoration: BoxDecoration(
         color: p.highlight,
         border: Border.all(color: p.border),
-        borderRadius: box ? BorderRadius.zero : BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
       textStyle: label(p.text),
     ),
     scrollbarTheme: ScrollbarThemeData(
-      radius: box ? Radius.zero : const Radius.circular(8),
+      radius: const Radius.circular(8),
       thumbColor: WidgetStateProperty.resolveWith(
         (st) =>
             st.contains(WidgetState.hovered) || st.contains(WidgetState.dragged)
@@ -209,75 +208,120 @@ ThemeData buildTheme(AppPalette p, ShapeMode s) {
       color: p.card,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: r, side: plainBorder),
+      shape: RoundedRectangleBorder(borderRadius: card, side: plainBorder),
     ),
     chipTheme: ChipThemeData(
-      shape: chipShape,
+      shape: pill,
       backgroundColor: p.card,
-      selectedColor: box ? Colors.transparent : p.accent,
-      checkmarkColor: box ? p.accent : p.onAccent,
+      selectedColor: p.accent,
+      checkmarkColor: p.onAccent,
       labelStyle: label(p.text, size: 14, weight: FontWeight.w500),
-      secondaryLabelStyle: label(
-        box ? p.accent : p.onAccent,
-        size: 14,
-        weight: FontWeight.w500,
-      ),
+      secondaryLabelStyle: label(p.onAccent, size: 14, weight: FontWeight.w500),
       showCheckmark: false,
       side: WidgetStateBorderSide.resolveWith(
-        (st) => st.contains(WidgetState.selected)
-            ? BorderSide(color: p.accent, width: box ? 2 : 1)
+        (st) => st.contains(WidgetState.focused)
+            ? ring
+            : st.contains(WidgetState.selected)
+            ? selectedBorder
             : plainBorder,
       ),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: p.card,
-      border: OutlineInputBorder(borderRadius: r, borderSide: plainBorder),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(28),
+        borderSide: plainBorder,
+      ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: r,
+        borderRadius: BorderRadius.circular(28),
         borderSide: plainBorder,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: r,
-        borderSide: BorderSide(color: p.accent, width: box ? 2 : 1),
+        borderRadius: BorderRadius.circular(28),
+        borderSide: selectedBorder,
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: shape),
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(pill),
+        side: side(null),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(pill),
+        side: side(null),
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        shape: shape,
-        side: BorderSide(color: p.border),
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(pill),
+        side: side(plainBorder),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(shape: shape),
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(pill),
+        side: side(null),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(pill),
+        side: side(plainBorder, pick: true),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected)
+              ? p.highlight
+              : Colors.transparent,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected) ? p.text : p.muted,
+        ),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (st) =>
+            dim(st, st.contains(WidgetState.selected) ? p.onAccent : p.muted),
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (st) =>
+            dim(st, st.contains(WidgetState.selected) ? p.accent : p.highlight),
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (st) => dim(
+          st,
+          st.contains(WidgetState.selected) ? Colors.transparent : p.muted,
+        ),
+      ),
     ),
     listTileTheme: ListTileThemeData(
-      shape: shape,
+      shape: RoundedRectangleBorder(borderRadius: card),
       selectedColor: p.accent,
       iconColor: p.muted,
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: p.card,
-      shape: RoundedRectangleBorder(borderRadius: r, side: plainBorder),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: plainBorder,
+      ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       constraints: const BoxConstraints(maxWidth: double.infinity),
       backgroundColor: p.card,
-      showDragHandle: !box,
-      shape: box
-          ? Border(top: selectedBorder)
-          : const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-            ),
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.highlight,
       contentTextStyle: TextStyle(color: p.text),
-      shape: shape,
+      shape: RoundedRectangleBorder(borderRadius: card),
     ),
     dividerTheme: DividerThemeData(color: p.border, space: 1),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent),

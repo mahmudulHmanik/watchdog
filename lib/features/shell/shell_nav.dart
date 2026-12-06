@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit_video/media_kit_video.dart'
-    show defaultExitNativeFullscreen;
 import 'package:watchdog/features/browse/browse_providers.dart'
     show navIndexProvider;
+import 'package:watchdog/features/player/system_ui.dart';
 
 /// Route name of a title page; the shell treats it specially.
 const titleRouteName = '/title';
@@ -23,9 +22,12 @@ final shellFullscreenProvider = NotifierProvider<ShellFullscreen, bool>(
 );
 
 /// Restores system bars, rotation or the window when the shell itself ends
-/// fullscreen. Replaced in tests.
+/// fullscreen (back, a tab click, the page leaving). It goes through the
+/// player's own system UI so that its books (fullscreen, portrait hold) stay
+/// right. Replaced in tests.
 final shellExitFullscreenProvider = Provider<Future<void> Function()>(
-  (ref) => defaultExitNativeFullscreen,
+  (ref) =>
+      () => ref.read(playerSystemUiProvider).fullscreen(false),
 );
 
 /// The shell's handle on the content navigator (pages go there; sheets,

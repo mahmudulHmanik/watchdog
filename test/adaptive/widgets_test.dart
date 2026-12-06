@@ -187,20 +187,20 @@ void main() {
       body: const Text('body'),
     );
 
-    for (final shape in ShapeMode.values) {
-      testWidgets('compact has an AppBar (${shape.name})', (t) async {
+    for (final palette in allPalettes) {
+      testWidgets('compact has an AppBar (${palette.id})', (t) async {
         useView(t, const Size(360, 640), textScale: 2);
-        await t.pumpWidget(host(page(), shape: shape));
+        await t.pumpWidget(host(page(), palette: palette));
         expect(find.byType(AppBar), findsOneWidget);
         expect(find.text('body'), findsOneWidget);
         expect(find.byIcon(Icons.refresh), findsOneWidget);
         expect(t.takeException(), isNull);
       });
 
-      testWidgets('wide has a heading row (${shape.name})', (t) async {
+      testWidgets('wide has a heading row (${palette.id})', (t) async {
         for (final size in [const Size(640, 900), const Size(2560, 1440)]) {
           useView(t, size, textScale: 2);
-          await t.pumpWidget(host(page(), shape: shape));
+          await t.pumpWidget(host(page(), palette: palette));
           expect(find.byType(AppBar), findsNothing);
           expect(find.textContaining('Continue watching'), findsOneWidget);
           expect(find.byIcon(Icons.refresh), findsOneWidget);
@@ -216,8 +216,8 @@ void main() {
     }
   });
 
-  for (final shape in ShapeMode.values) {
-    testWidgets('TitleTile trailing has its own tap (${shape.name})', (
+  for (final palette in allPalettes) {
+    testWidgets('TitleTile trailing has its own tap (${palette.id})', (
       t,
     ) async {
       useView(t, const Size(360, 640), textScale: 2);
@@ -238,7 +238,7 @@ void main() {
               ),
             ),
           ),
-          shape: shape,
+          palette: palette,
           overrides: testOverrides(FakeRepository(), FakePlatform()),
         ),
       );
@@ -251,57 +251,106 @@ void main() {
   }
 
   group('component themes', () {
-    test('Box mode keeps radius 0 and tokens in every palette', () {
+    test('one pill look: shapes, radii, Inter and tokens in every palette', () {
       for (final p in allPalettes) {
-        final th = buildTheme(p, ShapeMode.box);
+        final th = buildTheme(p);
         final rail = th.navigationRailTheme;
         expect(rail.backgroundColor, p.bar, reason: p.id);
-        for (final shape in [
-          rail.indicatorShape,
+        expect(rail.indicatorShape, isA<StadiumBorder>(), reason: p.id);
+        expect(
           th.navigationDrawerTheme.indicatorShape,
+          isA<StadiumBorder>(),
+          reason: p.id,
+        );
+        expect(th.navigationBarTheme.indicatorShape, isA<StadiumBorder>());
+        // Menus and popups 16 px, dialogs and sheets 24 px, cards 16 px.
+        for (final shape in [
           th.popupMenuTheme.shape,
           th.menuTheme.style!.shape!.resolve({}),
+          th.cardTheme.shape,
         ]) {
           expect(
             (shape! as RoundedRectangleBorder).borderRadius,
-            BorderRadius.zero,
+            BorderRadius.circular(16),
             reason: p.id,
           );
         }
-        // Plain edge borders have no corners at all.
-        expect(th.drawerTheme.shape, isA<Border>());
-        expect(th.drawerTheme.endShape, isA<Border>());
+        expect(
+          (th.dialogTheme.shape! as RoundedRectangleBorder).borderRadius,
+          BorderRadius.circular(24),
+        );
+        expect(
+          (th.bottomSheetTheme.shape! as RoundedRectangleBorder).borderRadius,
+          const BorderRadius.vertical(top: Radius.circular(24)),
+        );
+        expect(th.bottomSheetTheme.showDragHandle, isTrue);
+        expect(
+          (th.drawerTheme.shape! as RoundedRectangleBorder).borderRadius,
+          const BorderRadius.horizontal(right: Radius.circular(24)),
+        );
         expect(
           (th.tooltipTheme.decoration! as BoxDecoration).borderRadius,
-          BorderRadius.zero,
+          BorderRadius.circular(12),
         );
-        expect(th.scrollbarTheme.radius, Radius.zero);
+        expect(th.scrollbarTheme.radius, const Radius.circular(8));
         expect(th.popupMenuTheme.color, p.card);
         expect(th.tooltipTheme.textStyle!.color, p.text);
-        expect(th.tooltipTheme.textStyle!.fontFamily, 'JetBrainsMono');
-        expect(rail.selectedLabelTextStyle!.fontFamily, 'JetBrainsMono');
+        expect(th.tooltipTheme.textStyle!.fontFamily, 'Inter');
+        expect(rail.selectedLabelTextStyle!.fontFamily, 'Inter');
         expect(rail.selectedLabelTextStyle!.color, p.accent);
+        expect(th.textTheme.bodyMedium!.fontFamily, 'Inter');
+        // Buttons, chips and the settings pills are stadiums.
+        for (final style in [
+          th.filledButtonTheme.style,
+          th.outlinedButtonTheme.style,
+          th.textButtonTheme.style,
+          th.elevatedButtonTheme.style,
+        ]) {
+          expect(style!.shape!.resolve({}), isA<StadiumBorder>());
+        }
+        expect(th.chipTheme.shape, isA<StadiumBorder>());
+        // Thin 1 px border at rest, a 2 px accent ring with the keyboard on it.
+        final side = th.chipTheme.side! as WidgetStateBorderSide;
+        expect(side.resolve({}), BorderSide(color: p.border));
+        expect(
+          side.resolve({WidgetState.selected}),
+          BorderSide(color: p.accent),
+        );
+        expect(
+          side.resolve({WidgetState.focused}),
+          BorderSide(color: p.accent, width: 2),
+        );
+        expect(
+          th.filledButtonTheme.style!.side!.resolve({WidgetState.focused}),
+          BorderSide(color: p.accent, width: 2),
+        );
+        expect(th.filledButtonTheme.style!.side!.resolve({}), isNull);
       }
     });
 
-    test('Rounded mode uses pills, 12 px menus and Inter', () {
-      final th = buildTheme(everforest, ShapeMode.rounded);
-      expect(th.navigationRailTheme.indicatorShape, isA<StadiumBorder>());
-      expect(
-        (th.popupMenuTheme.shape! as RoundedRectangleBorder).borderRadius,
-        BorderRadius.circular(12),
-      );
-      expect(th.tooltipTheme.textStyle!.fontFamily, 'Inter');
+    test('tokens: radius, selected (highlight + 1 px accent) and plain', () {
+      for (final p in allPalettes) {
+        final t = buildTheme(p).extension<AppTokens>()!;
+        expect(t.radius(), BorderRadius.circular(12));
+        expect(t.radius(999), BorderRadius.circular(999));
+        final sel = t.selected(r: 999);
+        expect(sel.color, p.highlight);
+        expect(sel.border, Border.all(color: p.accent));
+        expect(sel.borderRadius, BorderRadius.circular(999));
+        final plain = t.plain();
+        expect(plain.border, Border.all(color: p.border));
+        expect(plain.color, isNull);
+      }
     });
 
-    for (final shape in ShapeMode.values) {
-      testWidgets('rail and drawer render (${shape.name})', (t) async {
+    for (final palette in allPalettes) {
+      testWidgets('rail and drawer render (${palette.id})', (t) async {
         useView(t, const Size(800, 600));
         final scaffold = GlobalKey<ScaffoldState>();
         const items = [(Icons.home, 'Home'), (Icons.search, 'Search')];
         await t.pumpWidget(
           host(
-            shape: shape,
+            palette: palette,
             Scaffold(
               key: scaffold,
               drawer: NavigationDrawer(

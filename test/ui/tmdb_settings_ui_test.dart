@@ -7,10 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
-import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/data/repository.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
@@ -52,7 +51,7 @@ Future<ProviderContainer> boot(
   String? key,
   TmdbSettings settings = const TmdbSettings(),
   http.Client? client,
-  ShapeMode shape = ShapeMode.box,
+  AppPalette palette = claudeDark,
   List<Override> extra = const [],
   String? page = 'tmdb',
   MemoryTmdbSettingsStore? useStore,
@@ -67,9 +66,7 @@ Future<ProviderContainer> boot(
     ProviderScope(
       overrides: [
         ...testOverrides(repo, platform),
-        initialThemeProvider.overrideWithValue(
-          ThemeSettings(shape: shape, followSystem: false),
-        ),
+        initialThemeProvider.overrideWithValue(themeFor(palette)),
         tmdbSettingsStoreProvider.overrideWithValue(store),
         if (client != null) tmdbHttpClientProvider.overrideWithValue(client),
         ...extra,
@@ -99,11 +96,11 @@ Future<void> show(WidgetTester t, String key) async {
 }
 
 void main() {
-  for (final shape in ShapeMode.values) {
-    testWidgets('section renders with a key, no overflow (${shape.name})', (
+  for (final palette in allPalettes) {
+    testWidgets('section renders with a key, no overflow (${palette.id})', (
       t,
     ) async {
-      await boot(t, key: fakeKey, shape: shape);
+      await boot(t, key: fakeKey, palette: palette);
       expect(find.text('Key saved'), findsOneWidget);
       await show(t, 'tmdb-sync-toggle');
       await show(t, 'tmdb-clear-data');

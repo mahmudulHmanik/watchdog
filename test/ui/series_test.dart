@@ -1,17 +1,13 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
-import 'package:watchdog/core/theme/palettes.dart';
-import 'package:watchdog/core/theme/theme_providers.dart';
-import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/home/ui/continue_row.dart';
+import 'package:watchdog/features/player/ui/inline_player.dart';
 import 'package:watchdog/features/title/resume.dart';
 
+import '../player/player_fakes.dart';
 import 'fakes.dart';
 
 MediaFile ep(int id, int season, int e, {int? end}) => MediaFile(
@@ -52,7 +48,10 @@ List<SeasonEpisodes> seasons() => [
   ),
 ];
 
-Future<(FakeRepository, FakeActions)> openShow(
+/// The app on the page of `Show`. Playback goes to a fake in-page player:
+/// [FakeInlinePlayers.control] has what the page started, [FakeActions] what
+/// went through the menus' launcher seam.
+Future<(FakeRepository, FakeActions, FakeInlinePlayers)> openShow(
   WidgetTester tester, {
   void Function(FakeRepository)? setup,
 }) async {
@@ -60,16 +59,20 @@ Future<(FakeRepository, FakeActions)> openShow(
   setup?.call(repo);
   useTallView(tester);
   final actions = FakeActions();
+  final players = FakeInlinePlayers();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: testOverrides(repo, FakePlatform(), actions),
+      overrides: [
+        ...testOverrides(repo, FakePlatform(), actions),
+        inlinePlayerBuilderProvider.overrideWithValue(players.builder),
+      ],
       child: const WatchdogApp(),
     ),
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Show'));
   await tester.pumpAndSettle();
-  return (repo, actions);
+  return (repo, actions, players);
 }
 
 void main() {
@@ -114,15 +117,22 @@ void main() {
   testWidgets('Play button picks first unwatched; Resume when in progress', (
     tester,
   ) async {
-    final (_, a) = await openShow(tester, setup: (r) => r.watched[51] = true);
+    final (_, _, p) = await openShow(
+      tester,
+      setup: (r) => r.watched[51] = true,
+    );
     expect(find.widgetWithText(FilledButton, 'Play'), findsOneWidget);
+    // The page waits for Play: no player until then.
+    expect(p.created, 0);
+    expect(find.byKey(const Key('preview-play')), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Play'));
     await tester.pumpAndSettle();
-    expect(a.calls, ['episode:52']);
+    expect(p.created, 1);
+    expect(p.control!.loads.single.current.id, 52);
   });
 
   testWidgets('Resume label for in-progress episode', (tester) async {
-    final (_, a) = await openShow(
+    final (_, _, p) = await openShow(
       tester,
       setup: (r) {
         r.watched[51] = true;
@@ -136,28 +146,36 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Resume'));
     await tester.pumpAndSettle();
-    expect(a.calls, ['episode:52']);
+    expect(p.control!.loads.single.current.id, 52);
   });
 
   testWidgets('play from here, play season, mark season watched', (
     tester,
   ) async {
-    final (repo, a) = await openShow(tester);
+    final (repo, a, p) = await openShow(tester);
     await tester.longPress(find.byKey(const ValueKey('file-51')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Play from here'));
     await tester.pumpAndSettle();
+    // The menu goes through the launcher seam.
     expect(a.calls, ['episode:51']);
 
     await tester.tap(
       find.byKey(const ValueKey('file-52')),
     ); // row tap = from here
     await tester.pumpAndSettle();
-    expect(a.calls.last, 'episode:52');
+    expect(p.created, 1);
+    final here = p.control!.loads.last;
+    expect(here.current.id, 52);
+    // The queue is the whole season variant; Play starts in the middle of it.
+    expect(here.items.map((f) => f.id), [51, 52]);
 
     await tester.tap(find.text('Play season'));
     await tester.pumpAndSettle();
-    expect(a.calls.last, 'season:1');
+    expect(p.created, 1, reason: 'the same player takes the new queue');
+    final season = p.control!.loads.last;
+    expect(season.current.id, 51);
+    expect(season.items.map((f) => f.id), [51, 52]);
 
     await tester.tap(find.text('Mark season watched'));
     await tester.pumpAndSettle();
@@ -186,64 +204,5 @@ void main() {
     await tester.tap(find.byType(ResumeCard));
     await tester.pumpAndSettle();
     expect(actions.calls, ['episode:52']);
-  });
-
-  group('theme persistence', () {
-    test('file store round trip and corrupt file', () async {
-      final dir = Directory.systemTemp.createTempSync('theme');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final f = File('${dir.path}/theme.json');
-      final store = FileThemeStore(f);
-      expect((await store.load()).palette.id, 'everforest');
-      await store.save(
-        const ThemeSettings(
-          palette: catppuccinLatte,
-          shape: ShapeMode.rounded,
-          followSystem: false,
-        ),
-      );
-      final s = await FileThemeStore(f).load();
-      expect(s.palette.id, 'latte');
-      expect(s.shape, ShapeMode.rounded);
-      expect(s.followSystem, isFalse);
-      f.writeAsStringSync('{nope');
-      final d = await store.load();
-      expect(d.shape, ShapeMode.box);
-      expect(d.followSystem, isTrue);
-    });
-
-    test('legacy prefs migrate', () {
-      ThemeSettings j(Map<String, Object?> m) => ThemeSettings.fromJson(m);
-      expect(
-        j({'palette': 'tokyo', 'followOmarchy': true}).followSystem,
-        isTrue,
-      );
-      final explicit = j({'palette': 'tokyo', 'followOmarchy': false});
-      expect(explicit.followSystem, isFalse);
-      expect(explicit.palette.id, 'tokyo');
-      expect(j({'palette': 'nord'}).followSystem, isFalse);
-      expect(j(const {}).followSystem, isTrue);
-      expect(j({'palette': 'x', 'followSystem': true}).followSystem, isTrue);
-      expect(
-        j({'palette': 'tokyo', 'followSystem': false}).followSystem,
-        isFalse,
-      );
-    });
-
-    test('notifier saves; restart restores', () async {
-      final store = MemoryThemeStore();
-      final c1 = ProviderContainer(
-        overrides: [themeStoreProvider.overrideWithValue(store)],
-      );
-      c1.read(themeSettingsProvider.notifier)
-        ..setPalette(tokyoNight)
-        ..setShape(ShapeMode.rounded);
-      await Future<void>.delayed(Duration.zero);
-      final c2 = ProviderContainer(
-        overrides: [initialThemeProvider.overrideWithValue(await store.load())],
-      );
-      expect(c2.read(paletteProvider).id, 'tokyo');
-      expect(c2.read(shapeModeProvider), ShapeMode.rounded);
-    });
   });
 }

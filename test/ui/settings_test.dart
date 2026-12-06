@@ -1,12 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
 import 'package:watchdog/core/app_info.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
-import 'package:watchdog/core/theme/omarchy_source.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
 import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/core/theme/palettes.dart';
@@ -18,7 +14,6 @@ Future<ProviderContainer> boot(
   WidgetTester t, {
   ThemeSettings settings = const ThemeSettings(),
   FakePlatform? platform,
-  OmarchyLocator? omarchy,
 }) async {
   t.view.physicalSize = const Size(400, 800);
   t.view.devicePixelRatio = 1;
@@ -30,7 +25,6 @@ Future<ProviderContainer> boot(
       overrides: [
         ...testOverrides(FakeRepository(), platform ?? FakePlatform()),
         initialThemeProvider.overrideWithValue(settings),
-        omarchyLocatorProvider.overrideWithValue(omarchy),
       ],
       child: const WatchdogApp(),
     ),
@@ -47,9 +41,9 @@ Future<ProviderContainer> boot(
 }
 
 void main() {
-  for (final shape in ShapeMode.values) {
-    testWidgets('first label fully below app bar (${shape.name})', (t) async {
-      await boot(t, settings: ThemeSettings(shape: shape));
+  for (final p in allPalettes) {
+    testWidgets('first label fully below app bar (${p.id})', (t) async {
+      await boot(t, settings: themeFor(p));
       await openGroup(t, 'appearance');
       final bar = t.getRect(find.byType(AppBar));
       final label = t.getRect(find.text('THEME').first);
@@ -61,61 +55,48 @@ void main() {
     });
   }
 
-  testWidgets('follow system by default: dark -> everforest, live switch', (
+  testWidgets('system by default: dark -> Dark, live switch to Light', (
     t,
   ) async {
     final c = await boot(t);
+    expect(c.read(themeSettingsProvider).choice, ThemeChoice.system);
+    expect(find.text('System (dark)'), findsOneWidget);
     await openGroup(t, 'appearance');
-    expect(c.read(paletteProvider).id, 'everforest');
-    expect(find.text('Following system: dark'), findsOneWidget);
+    expect(c.read(paletteProvider).id, 'dark');
+    expect(find.text('Matches your device (now dark).'), findsOneWidget);
     t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await t.pumpAndSettle();
-    expect(c.read(paletteProvider).id, 'latte');
-    expect(find.text('Following system: light'), findsOneWidget);
+    expect(c.read(paletteProvider).id, 'light');
+    expect(find.text('Matches your device (now light).'), findsOneWidget);
     expect(
       Theme.of(t.element(find.byType(Scaffold).first)).scaffoldBackgroundColor,
-      catppuccinLatte.bg,
+      claudeLight.bg,
     );
   });
 
-  testWidgets('explicit pick turns following off; follow entry restores', (
+  testWidgets('an explicit pick pins the theme; System follows again', (
     t,
   ) async {
     final c = await boot(t);
     await openGroup(t, 'appearance');
-    await t.scrollUntilVisible(
-      find.byKey(const Key('palette-nord')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await t.tap(find.byKey(const Key('palette-nord')));
+    await t.tap(find.byKey(const Key('theme-light')));
     await t.pumpAndSettle();
-    expect(c.read(themeSettingsProvider).followSystem, isFalse);
-    expect(c.read(paletteProvider).id, 'nord');
+    expect(c.read(themeSettingsProvider).choice, ThemeChoice.light);
+    expect(c.read(paletteProvider).id, 'light');
+    expect(find.text('Always light.'), findsOneWidget);
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await t.pumpAndSettle();
+    expect(c.read(paletteProvider).id, 'light');
+    await t.tap(find.byKey(const Key('theme-dark')));
+    await t.pumpAndSettle();
+    expect(c.read(paletteProvider).id, 'dark');
     t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     await t.pumpAndSettle();
-    expect(c.read(paletteProvider).id, 'nord');
-    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    expect(c.read(paletteProvider).id, 'dark');
+    await t.tap(find.byKey(const Key('theme-system')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('palette-follow')));
-    await t.pumpAndSettle();
-    expect(c.read(paletteProvider).id, 'latte');
-  });
-
-  testWidgets('Omarchy present: live-follow with name', (t) async {
-    final root = Directory.systemTemp.createTempSync('om-set');
-    addTearDown(() => root.deleteSync(recursive: true));
-    Directory('${root.path}/current/theme').createSync(recursive: true);
-    File('${root.path}/current/theme/colors.toml').writeAsStringSync(
-      File('test/fixtures/omarchy_dark.toml').readAsStringSync(),
-    );
-    File('${root.path}/current/theme.name').writeAsStringSync('serenity\n');
-    final c = await boot(t, omarchy: OmarchyLocator(root));
-    // Live summary on the home tile, then the row on the page.
-    expect(find.text('Following Omarchy: serenity · Box'), findsOneWidget);
-    await openGroup(t, 'appearance');
-    expect(find.text('Following Omarchy: serenity'), findsOneWidget);
-    expect(c.read(paletteProvider).bg, const Color(0xFF232E37));
+    expect(c.read(themeSettingsProvider).choice, ThemeChoice.system);
+    expect(c.read(paletteProvider).id, 'light');
   });
 
   testWidgets('repository row opens URL; failure copies link', (t) async {

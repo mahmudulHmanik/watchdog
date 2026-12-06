@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/layout/adaptive.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/ui/adaptive_panel.dart';
 import 'package:watchdog/data/models.dart';
@@ -115,13 +114,13 @@ void main() {
     });
   });
 
-  for (final shape in ShapeMode.values) {
+  for (final palette in allPalettes) {
     for (final scale in [1.0, ...textScales]) {
       Future<void> matrix(WidgetTester t, List<Size> sizes) async {
         final rig = await pumpShell(
           t,
           size: sizes.first,
-          shape: shape,
+          palette: palette,
           textScale: scale,
           state: indexing,
           downloads: _running,
@@ -146,10 +145,10 @@ void main() {
         }
       }
 
-      testWidgets('no overflow: ${shape.name}, text x$scale, touch', (t) async {
+      testWidgets('no overflow: ${palette.id}, text x$scale, touch', (t) async {
         await matrix(t, touchSizes);
       });
-      testWidgets('no overflow: ${shape.name}, text x$scale, pointer', (
+      testWidgets('no overflow: ${palette.id}, text x$scale, pointer', (
         t,
       ) async {
         await matrix(t, pointerSizes);

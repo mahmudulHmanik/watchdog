@@ -1,16 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/app.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/search/ui/filter_bar.dart' show yearChipLabel;
 import 'package:watchdog/features/player/player_providers.dart';
+import 'package:watchdog/features/player/ui/inline_player.dart';
+import 'package:watchdog/features/title/ui/file_tile.dart';
 import 'package:watchdog/platform/platform_api.dart';
 
+import '../player/player_fakes.dart';
 import 'fakes.dart';
 import 'settings_helpers.dart';
 
 late FakePlatform platform;
+
+/// The row of a file in the title page's list (the preview names it too).
+Finder fileRow(String name) =>
+    find.descendant(of: find.byType(FileTile), matching: find.text(name));
+
+/// [text] in the open menu (the page's chips say Download and Copy link too).
+Finder inSheet(String text) =>
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
 
 Future<ProviderContainer> boot(
   WidgetTester tester,
@@ -22,7 +34,12 @@ Future<ProviderContainer> boot(
   platform = p ?? FakePlatform();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: testOverrides(repo, platform, FakeActions(), online),
+      overrides: [
+        ...testOverrides(repo, platform, FakeActions(), online),
+        inlinePlayerBuilderProvider.overrideWithValue(
+          FakeInlinePlayers().builder,
+        ),
+      ],
       child: const WatchdogApp(),
     ),
   );
@@ -267,7 +284,7 @@ void main() {
     Future<void> openSheet(WidgetTester t) async {
       await t.tap(find.text('Dune'));
       await t.pumpAndSettle();
-      await t.longPress(find.text('Dune.1080p.mkv'));
+      await t.longPress(fileRow('Dune.1080p.mkv'));
       await t.pumpAndSettle();
     }
 
@@ -277,7 +294,7 @@ void main() {
       expect(find.text('In-app player'), findsOneWidget);
       expect(find.text('Direct BDIX URL'), findsOneWidget);
       expect(find.textContaining('1080p · 2 MB · MKV'), findsOneWidget);
-      await tester.tap(find.text('Copy link'));
+      await tester.tap(inSheet('Copy link'));
       await tester.pumpAndSettle();
       expect(find.text('Link copied'), findsOneWidget);
       expect(platform.copied, [file.url]);
@@ -288,7 +305,7 @@ void main() {
     ) async {
       await boot(tester, FakeRepository(titles: [movie], files: [file]));
       await openSheet(tester);
-      await tester.tap(find.text('Download'));
+      await tester.tap(inSheet('Download'));
       await tester.pumpAndSettle();
       expect(find.text('Download queued'), findsOneWidget);
       await tester.tap(find.text('View'));
@@ -308,30 +325,31 @@ void main() {
           p: FakePlatform()..downloadError = err,
         );
         await openSheet(tester);
-        await tester.tap(find.text('Download'));
+        await tester.tap(inSheet('Download'));
         await tester.pumpAndSettle();
         expect(find.textContaining(msg), findsOneWidget);
       });
     }
   });
 
-  testWidgets('settings: palette rows and playback prefs', (tester) async {
+  testWidgets('settings: theme pills and playback prefs', (tester) async {
     await boot(tester, repo);
     await nav(tester, 'Settings');
     await openGroup(tester, 'appearance');
-    expect(find.text('Follow system'), findsOneWidget);
+    expect(find.text('System'), findsOneWidget);
     expect(find.text('Dark'), findsOneWidget);
     expect(find.text('Light'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('palette-latte')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.byKey(const Key('palette-latte')));
+    await tester.tap(find.byKey(const Key('theme-light')));
     await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(find.byType(Scaffold).first)).colorScheme.primary,
-      const Color(0xFF1E66F5),
+      claudeLight.accent,
+    );
+    await tester.tap(find.byKey(const Key('theme-dark')));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).first)).colorScheme.primary,
+      claudeDark.accent,
     );
     await goBack(tester);
     await openGroup(tester, 'playback');

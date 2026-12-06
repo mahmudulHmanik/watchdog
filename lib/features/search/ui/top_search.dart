@@ -35,8 +35,7 @@ class TopSearch extends ConsumerStatefulWidget {
   ConsumerState<TopSearch> createState() => _TopSearchState();
 }
 
-class _TopSearchState extends ConsumerState<TopSearch>
-    with WidgetsBindingObserver {
+class _TopSearchState extends ConsumerState<TopSearch> {
   final _focus = FocusNode(debugLabel: 'top-search');
   final _portal = OverlayPortalController()..show();
   late final TextEditingController _text;
@@ -66,12 +65,10 @@ class _TopSearchState extends ConsumerState<TopSearch>
     _seen = _text.text;
     _shell = ref.read(shellNavProvider)..route.addListener(_dismiss);
     _focus.addListener(_focusChanged);
-    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _text.removeListener(_textChanged);
     _shell.route.removeListener(_dismiss);
     if (_shell.chromeBack == _dismiss) _shell.chromeBack = null;
@@ -79,12 +76,6 @@ class _TopSearchState extends ConsumerState<TopSearch>
       ..removeListener(_focusChanged)
       ..dispose();
     super.dispose();
-  }
-
-  /// A soft keyboard came or went: the list fits above it.
-  @override
-  void didChangeMetrics() {
-    if (_open) setState(() {});
   }
 
   void _textChanged() {
@@ -208,14 +199,32 @@ class _TopSearchState extends ConsumerState<TopSearch>
     // Touch back closes the list before it leaves anything: this stops the pop,
     // and the shell's back handler then calls [_dismiss] instead of leaving.
     _shell.chromeBack = open ? _dismiss : null;
+    // Built here, not in the overlay's builder: OverlayPortal asks that again
+    // on every change of the window's insets (the soft keyboard animating),
+    // and the same widget is not rebuilt.
+    final suggestions = !open
+        ? null
+        : TextFieldTapRegion(
+            // A tap in the list is not a tap outside the field.
+            child: _List(
+              query: query,
+              found: found,
+              filters: filters,
+              loading: loading,
+              failed: failed,
+              items: items,
+              chosen: at,
+              spot: (id) => _spots.putIfAbsent(id, GlobalKey.new),
+            ),
+          );
     return PopScope(
       canPop: !open,
       child: OverlayPortal.overlayChildLayoutBuilder(
         controller: _portal,
         overlayChildBuilder: (context, info) {
-          if (!open) return const SizedBox.shrink();
-          // The window's own insets and text size: the bar above clamps both.
-          final window = MediaQueryData.fromView(View.of(context));
+          if (suggestions == null) return const SizedBox.shrink();
+          // The window's own text size: the bar above clamps it.
+          final scaler = MediaQueryData.fromView(View.of(context)).textScaler;
           final box = MatrixUtils.transformPoint(
             info.childPaintTransform,
             Offset.zero,
@@ -231,35 +240,17 @@ class _TopSearchState extends ConsumerState<TopSearch>
             rightmost,
           );
           final top = box.dy + info.childSize.height + 4;
-          final height = math.max(
-            96.0,
-            room.height - window.viewInsets.bottom - top - 8,
-          );
           return Stack(
             children: [
               Positioned(
                 left: left,
                 top: top,
                 width: width,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: height),
-                  child: MediaQuery(
-                    data: MediaQuery.of(context)
-                        .copyWith(textScaler: window.textScaler),
-                    // A tap in the list is not a tap outside the field.
-                    child: TextFieldTapRegion(
-                      child: _List(
-                        query: query,
-                        found: found,
-                        filters: filters,
-                        loading: loading,
-                        failed: failed,
-                        items: items,
-                        chosen: at,
-                        spot: (id) => _spots.putIfAbsent(id, GlobalKey.new),
-                      ),
-                    ),
-                  ),
+                child: _AboveKeyboard(
+                  below: top,
+                  room: room.height,
+                  textScaler: scaler,
+                  child: suggestions,
                 ),
               ),
             ],
@@ -271,6 +262,34 @@ class _TopSearchState extends ConsumerState<TopSearch>
           onKey: _key,
           onUsed: _reopen,
         ),
+      ),
+    );
+  }
+}
+
+/// Gives [child] the room between [below] and the soft keyboard (or the foot of
+/// the [room] high overlay), and the window's text size.
+class _AboveKeyboard extends StatelessWidget {
+  const _AboveKeyboard({
+    required this.below,
+    required this.room,
+    required this.textScaler,
+    required this.child,
+  });
+  final double below, room;
+  final TextScaler textScaler;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: math.max(96.0, room - media.viewInsets.bottom - below - 8),
+      ),
+      child: MediaQuery(
+        data: media.copyWith(textScaler: textScaler),
+        child: child,
       ),
     );
   }
@@ -344,7 +363,7 @@ class _List extends StatelessWidget {
     return Material(
       key: const Key('suggestions'),
       color: t.palette.card,
-      elevation: t.box ? 0 : 6,
+      elevation: 6,
       shape: RoundedRectangleBorder(
         borderRadius: t.radius(12),
         side: BorderSide(color: t.border),
@@ -468,12 +487,7 @@ class _Line extends StatelessWidget {
             // The border is always there, so choosing never moves the text.
             decoration: selected
                 ? t.selected(r: 8)
-                : BoxDecoration(
-                    border: Border.all(
-                      color: Colors.transparent,
-                      width: t.box ? 2 : 1,
-                    ),
-                  ),
+                : BoxDecoration(border: Border.all(color: Colors.transparent)),
             child: Row(
               children: [
                 SizedBox(width: 32, child: Center(child: leading)),

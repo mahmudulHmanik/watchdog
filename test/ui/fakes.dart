@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart' show BuildContext, Size;
+import 'package:watchdog/core/theme/palettes.dart';
+import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/features/player/domain/player_settings.dart';
 import 'package:watchdog/features/player/player_providers.dart';
 import 'package:watchdog/features/title/player_actions.dart';
@@ -467,3 +469,7 @@ void _useView(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }
+
+/// Theme settings that give exactly [p] (tests pick a look, not a choice).
+ThemeSettings themeFor(AppPalette p) =>
+    ThemeSettings(choice: p.dark ? ThemeChoice.dark : ThemeChoice.light);

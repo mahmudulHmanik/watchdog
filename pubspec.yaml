@@ -17,7 +17,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.3.4+7
+version: 0.4.0+8
 
 environment:
   sdk: ^3.14.0
@@ -86,17 +86,13 @@ flutter:
   # Font license texts, registered with LicenseRegistry (see font_licenses.dart).
   assets:
     - assets/fonts/OFL-Inter.txt
-    - assets/fonts/OFL-JetBrainsMono.txt
     # Approved TMDB attribution logo (unmodified, from themoviedb.org/about/logos-attribution).
     - assets/tmdb/tmdb_logo_short.svg
 
   # Bundled because desktop Flutter does not resolve system fonts by family
-  # name (digits fell back to a serif face). Both are SIL OFL 1.1; licenses in
-  # assets/fonts/. Variable fonts: one file serves every weight.
+  # name (digits fell back to a serif face). Inter is SIL OFL 1.1; license in
+  # assets/fonts/. A variable font: one file serves every weight.
   fonts:
-    - family: JetBrainsMono
-      fonts:
-        - asset: assets/fonts/JetBrainsMono-Variable.ttf
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Variable.ttf

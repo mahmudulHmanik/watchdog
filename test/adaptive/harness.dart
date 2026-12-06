@@ -46,9 +46,8 @@ void useView(WidgetTester t, Size size, {double textScale = 1}) {
 Widget host(
   Widget home, {
   List<Override> overrides = const [],
-  ShapeMode shape = ShapeMode.box,
-  AppPalette palette = everforest,
+  AppPalette palette = claudeDark,
 }) => ProviderScope(
   overrides: overrides,
-  child: MaterialApp(theme: buildTheme(palette, shape), home: home),
+  child: MaterialApp(theme: buildTheme(palette), home: home),
 );

@@ -69,6 +69,13 @@ class PlayerSettingsNotifier extends AsyncNotifier<PlayerSettings> {
   /// "Try hardware again": back to Auto.
   Future<void> resetHwdec() => setHwdec(HwdecMode.auto);
 
+  /// Desktop player volume (0-100), restored at the next session.
+  Future<void> setVolume(double v) async => _set(
+    (state.value ?? const PlayerSettings()).copyWith(
+      volume: v.clamp(0.0, 100.0),
+    ),
+  );
+
   Future<void> setSubtitleStyle(SubtitleStyle st) async =>
       _set((state.value ?? const PlayerSettings()).copyWith(subtitleStyle: st));
 }

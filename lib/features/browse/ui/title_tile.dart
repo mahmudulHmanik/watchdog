@@ -1,11 +1,25 @@
+import 'dart:async';
+
 import 'package:watchdog/features/browse/ui/app_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/data/models.dart';
+import 'package:watchdog/features/title/ui/title_host.dart';
 import 'package:watchdog/features/title/ui/title_screen.dart';
 
-void openTitle(BuildContext context, MediaTitle t) => Navigator.of(context)
-    .push(MaterialPageRoute<void>(builder: (_) => TitleScreen(titleId: t.id)));
+/// Opens the page of [t], which waits for Play. Called from a title page (a
+/// related card) or while one covers the navigator, it replaces that page
+/// instead, after its player is closed.
+void openTitle(BuildContext context, MediaTitle t) {
+  final above = titlePageAbove(context);
+  if (above != null) {
+    if (above.titleId != t.id) {
+      unawaited(above.replaceWith(TitleScreen(titleId: t.id)));
+    }
+    return;
+  }
+  unawaited(Navigator.of(context).push(titleRoute(TitleScreen(titleId: t.id))));
+}
 
 /// Poster with a neutral fallback when missing or failing to load.
 class Poster extends StatelessWidget {

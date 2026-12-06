@@ -7,8 +7,8 @@ import 'package:watchdog/features/player/ui/playlist_view.dart';
 import 'package:watchdog/features/series/domain/playlist.dart';
 import 'package:watchdog/features/series/domain/playlist_labels.dart';
 
-Widget host(Widget child, ShapeMode shape) => MaterialApp(
-  theme: buildTheme(everforest, shape),
+Widget host(Widget child, AppPalette palette) => MaterialApp(
+  theme: buildTheme(palette),
   home: Scaffold(body: SizedBox(height: 400, child: child)),
 );
 
@@ -41,8 +41,8 @@ Playlist lupin({int index = 0}) {
 }
 
 void main() {
-  for (final shape in ShapeMode.values) {
-    group('PlaylistView ($shape)', () {
+  for (final palette in allPalettes) {
+    group('PlaylistView (${palette.id})', () {
       testWidgets('shows season headers and picks item indices', (t) async {
         final picked = <int>[];
         final pl = lupin();
@@ -53,7 +53,7 @@ void main() {
               index: 0,
               onPick: picked.add,
             ),
-            shape,
+            palette,
           ),
         );
         expect(find.text('Season 1'), findsOneWidget);
@@ -76,7 +76,7 @@ void main() {
               index: pl.index,
               onPick: (_) {},
             ),
-            shape,
+            palette,
           ),
         );
         await t.pump();
@@ -99,7 +99,7 @@ void main() {
               index: pl.index,
               onPick: (_) {},
             ),
-            shape,
+            palette,
           ),
         );
         await t.pump();
@@ -118,7 +118,7 @@ void main() {
               index: i,
               onPick: (_) {},
             ),
-            shape,
+            palette,
           );
         }
 

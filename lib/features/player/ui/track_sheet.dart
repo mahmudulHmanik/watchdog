@@ -9,10 +9,10 @@ import 'package:watchdog/features/player/domain/track_prefs.dart';
 import 'package:watchdog/features/player/player_session.dart';
 
 /// Audio / subtitle / video track picker, launched from the player. Sheet
-/// shape (Box top border / Rounded radius + handle) comes from the global
+/// shape (24 px top corners + drag handle) comes from the global
 /// bottomSheetTheme (dialogTheme on pointer platforms); the player route adds
 /// no theme of its own.
-Future<void> showTrackSheet(BuildContext context, PlayerSession session) =>
+Future<void> showTrackSheet(BuildContext context, PlaybackSession session) =>
     showAdaptivePanel<void>(
       context,
       isScrollControlled: true,
@@ -22,7 +22,7 @@ Future<void> showTrackSheet(BuildContext context, PlayerSession session) =>
 
 class _ConnectedTrackSheet extends StatelessWidget {
   const _ConnectedTrackSheet(this.session);
-  final PlayerSession session;
+  final PlaybackSession session;
 
   @override
   Widget build(BuildContext context) {
@@ -300,20 +300,10 @@ class TrackRow extends StatelessWidget {
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: selected ? t.hi : null,
-          border: selected && t.box
-              ? Border(left: BorderSide(color: t.accent, width: 3))
-              : null,
-        ),
+        decoration: BoxDecoration(color: selected ? t.hi : null),
         child: Row(
           children: [
-            _Radio(
-              selected: selected,
-              box: t.box,
-              accent: t.accent,
-              border: p.muted,
-            ),
+            _Radio(selected: selected, accent: t.accent, border: p.muted),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -339,11 +329,10 @@ class TrackRow extends StatelessWidget {
 class _Radio extends StatelessWidget {
   const _Radio({
     required this.selected,
-    required this.box,
     required this.accent,
     required this.border,
   });
-  final bool selected, box;
+  final bool selected;
   final Color accent, border;
   @override
   Widget build(BuildContext context) {
@@ -353,7 +342,7 @@ class _Radio extends StatelessWidget {
       width: 20,
       height: 20,
       decoration: BoxDecoration(
-        shape: box ? BoxShape.rectangle : BoxShape.circle,
+        shape: BoxShape.circle,
         border: Border.all(color: c, width: 2),
       ),
       alignment: Alignment.center,
@@ -361,10 +350,7 @@ class _Radio extends StatelessWidget {
           ? Container(
               width: 10,
               height: 10,
-              decoration: BoxDecoration(
-                color: accent,
-                shape: box ? BoxShape.rectangle : BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
             )
           : null,
     );
@@ -374,7 +360,7 @@ class _Radio extends StatelessWidget {
 /// Second sheet: size, position, colour, background box; applied live.
 Future<void> showSubtitleStyleSheet(
   BuildContext context,
-  PlayerSession session,
+  PlaybackSession session,
 ) => showAdaptivePanel<void>(
   context,
   useSafeArea: true,

@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/crawler/title_files.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
@@ -229,12 +229,12 @@ class _Rig {
     Widget home = const HomeScreen(),
     Size size = const Size(400, 900),
     double textScale = 1,
-    ShapeMode shape = ShapeMode.box,
+    AppPalette palette = claudeDark,
   }) async {
     useView(t, size, textScale: textScale);
     // A fresh tree: nothing carries over between sizes.
     await t.pumpWidget(const SizedBox());
-    await t.pumpWidget(host(home, overrides: overrides, shape: shape));
+    await t.pumpWidget(host(home, overrides: overrides, palette: palette));
     await t.pumpAndSettle();
     container = ProviderScope.containerOf(t.element(find.byType(MaterialApp)));
   }
@@ -318,12 +318,12 @@ void main() {
       WidgetTester t,
       Size size,
       double scale,
-      ShapeMode shape, {
+      AppPalette palette, {
       required bool mouse,
     }) async {
-      final why = '$size x$scale ${shape.name}';
+      final why = '$size x$scale ${palette.id}';
       final rig = _Rig(state: _indexing);
-      await rig.pump(t, size: size, textScale: scale, shape: shape);
+      await rig.pump(t, size: size, textScale: scale, palette: palette);
       expect(t.takeException(), isNull, reason: why);
       final compact = size.width < 640 || (!mouse && size.shortestSide < 600);
       final once = compact ? findsOneWidget : findsNothing;
@@ -365,17 +365,17 @@ void main() {
       expect(t.takeException(), isNull, reason: why);
     }
 
-    for (final shape in ShapeMode.values) {
+    for (final palette in allPalettes) {
       for (final scale in textScales) {
-        testWidgets('touch, ${shape.name}, text x$scale', (t) async {
+        testWidgets('touch, ${palette.id}, text x$scale', (t) async {
           for (final size in touchSizes) {
-            await exercise(t, size, scale, shape, mouse: false);
+            await exercise(t, size, scale, palette, mouse: false);
           }
         });
 
-        testWidgets('pointer, ${shape.name}, text x$scale', (t) async {
+        testWidgets('pointer, ${palette.id}, text x$scale', (t) async {
           for (final size in pointerSizes) {
-            await exercise(t, size, scale, shape, mouse: true);
+            await exercise(t, size, scale, palette, mouse: true);
           }
         }, variant: pointer);
 
@@ -413,7 +413,7 @@ void main() {
                 host(
                   const HomeScreen(),
                   overrides: rig.overrides,
-                  shape: shape,
+                  palette: palette,
                 ),
               );
               // The first-run bar never settles.
@@ -439,11 +439,11 @@ void main() {
         }
 
         testWidgets(
-          'touch setup and offline states, ${shape.name}, x$scale',
+          'touch setup and offline states, ${palette.id}, x$scale',
           (t) => states(t, touchSizes),
         );
         testWidgets(
-          'pointer setup and offline states, ${shape.name}, x$scale',
+          'pointer setup and offline states, ${palette.id}, x$scale',
           (t) => states(t, pointerSizes),
           variant: pointer,
         );
@@ -1105,7 +1105,7 @@ void main() {
       expect(_focusedTitle(), 'Title 28');
     }, variant: pointer);
 
-    testWidgets('mouse: hovering marks the card (Box border)', (t) async {
+    testWidgets('mouse: hovering shows the play mark', (t) async {
       await _Rig(repo: movieAndShow()).pump(t, size: const Size(940, 900));
       expect(find.byType(PlayGlyph), findsNothing);
       final g = await t.createGesture(kind: PointerDeviceKind.mouse);
@@ -1114,7 +1114,8 @@ void main() {
       await g.moveTo(t.getCenter(find.text('Alpha')));
       await t.pumpAndSettle();
       expect(find.byType(PlayGlyph), findsOneWidget);
-      expect(_ring(t, 'Alpha'), isNot(Colors.transparent));
+      // The mouse lifts the artwork; only the keyboard focus draws the ring.
+      expect(_ring(t, 'Alpha'), Colors.transparent);
       // Still marked over the overflow button.
       await g.moveTo(t.getCenter(_overflow(_card('Alpha'))));
       await t.pumpAndSettle();
@@ -1125,9 +1126,8 @@ void main() {
       expect(_ring(t, 'Alpha'), Colors.transparent);
     }, variant: pointer);
 
-    testWidgets('mouse, Rounded: hovering lifts the artwork', (t) async {
-      await _Rig(repo: movieAndShow())
-          .pump(t, size: const Size(940, 900), shape: ShapeMode.rounded);
+    testWidgets('mouse: hovering lifts the artwork', (t) async {
+      await _Rig(repo: movieAndShow()).pump(t, size: const Size(940, 900));
       Finder art() =>
           find.descendant(of: _card('Alpha'), matching: find.byType(NoPoster));
       final rest = t.getTopLeft(art()).dy;

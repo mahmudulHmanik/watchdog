@@ -111,7 +111,7 @@ class SettingsBlock extends StatelessWidget {
               color: t.palette.card,
               clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(
-                borderRadius: t.radius(),
+                borderRadius: t.radius(16),
                 side: BorderSide(color: t.border),
               ),
               child: Column(
@@ -222,13 +222,7 @@ class SettingsOption extends StatelessWidget {
                 // A card, so the hand, like the app's other cards.
                 mouseCursor: SystemMouseCursors.click,
                 onTap: onTap,
-                child: Padding(
-                  // The Box selection border is 1 px wider: nothing shifts.
-                  padding: padding.subtract(
-                    EdgeInsets.all(on && t.box ? 1 : 0),
-                  ),
-                  child: child,
-                ),
+                child: Padding(padding: padding, child: child),
               ),
             ),
           ),

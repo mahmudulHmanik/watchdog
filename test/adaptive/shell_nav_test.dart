@@ -325,7 +325,9 @@ void main() {
     });
   });
 
-  testWidgets('the player is pushed on the root navigator', (t) async {
+  testWidgets('playing opens the watch page on the nearest navigator', (
+    t,
+  ) async {
     final root = _Pushes(), nested = _Pushes();
     late BuildContext context;
     await t.pumpWidget(
@@ -343,11 +345,12 @@ void main() {
       ),
     );
     root.count = nested.count = 0;
-    // No frame is pumped afterwards, so the (media_kit) screen never builds.
+    // No frame is pumped afterwards, so the page never builds.
     unawaited(
       PlayerLauncher.openPlaylist(context, Playlist([mkFile(1, 1, 'a.mkv')])),
     );
-    expect((root.count, nested.count), (1, 0));
+    // The page plays in place, so it belongs to the shell's own navigator.
+    expect((root.count, nested.count), (0, 1));
   });
 }
 

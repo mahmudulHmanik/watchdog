@@ -22,7 +22,7 @@ class PlayerGestureLayer extends StatefulWidget {
     required this.onTap,
     this.onActivity,
   });
-  final PlayerSession session;
+  final PlaybackSession session;
   final VoidCallback onTap;
 
   /// Called on any gesture so the owner can keep the controls alive.
@@ -98,7 +98,7 @@ class _PlayerGestureLayerState extends State<PlayerGestureLayer> {
         unawaited(s.seekBy(const Duration(seconds: 10)));
         _show(const _Hud(Icons.fast_forward, '+10 s'));
       case TapZone.center:
-        unawaited(s.player.playOrPause());
+        unawaited(s.togglePlay());
     }
   }
 

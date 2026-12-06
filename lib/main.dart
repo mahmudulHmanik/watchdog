@@ -13,6 +13,8 @@ import 'core/ui_prefs.dart';
 import 'data/database.dart';
 import 'data/drift_repository.dart';
 import 'data/repository.dart';
+import 'dev/frame_stats.dart';
+import 'dev/page_selftest.dart';
 import 'dev/video_selftest.dart';
 import 'features/demo/ui/demo_mode.dart';
 import 'features/update/update_providers.dart';
@@ -22,6 +24,7 @@ import 'tmdb/tmdb_settings.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  startFrameStatsIfRequested();
   // Loads libmpv; Player() throws until this has run.
   MediaKit.ensureInitialized();
   registerFontLicenses();
@@ -56,7 +59,7 @@ Future<void> main() async {
           FileTmdbSettingsStore.platform(dir),
         ),
       ],
-      child: const WatchdogApp(),
+      child: WatchdogApp(onReady: pageSelfTestHook()),
     ),
   );
 }

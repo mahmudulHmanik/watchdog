@@ -5,6 +5,7 @@ import 'package:watchdog/core/app_info.dart';
 import 'package:watchdog/core/layout/adaptive.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
+import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
 import 'package:watchdog/features/browse/ui/format.dart' show formatBytes;
 import 'package:watchdog/features/index/index_providers.dart';
@@ -394,11 +395,13 @@ class _GroupList extends ConsumerWidget {
   }
 
   String _appearanceSummary(WidgetRef ref) {
-    final s = ref.watch(themeSettingsProvider);
-    final palette = s.followSystem
-        ? ref.watch(autoThemeProvider).label
-        : s.palette.name;
-    return '$palette · ${s.shape == ShapeMode.box ? 'Box' : 'Rounded'}';
+    final choice = ref.watch(themeSettingsProvider.select((s) => s.choice));
+    final dark = ref.watch(platformBrightnessProvider) == Brightness.dark;
+    return switch (choice) {
+      ThemeChoice.system => 'System (${dark ? 'dark' : 'light'})',
+      ThemeChoice.light => 'Light',
+      ThemeChoice.dark => 'Dark',
+    };
   }
 
   String _playbackSummary(WidgetRef ref) {

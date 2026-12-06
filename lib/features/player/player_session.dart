@@ -8,6 +8,7 @@ import 'package:watchdog/data/models.dart';
 import 'package:watchdog/data/repository.dart';
 import 'package:watchdog/features/series/domain/playlist.dart';
 
+import 'domain/boot_queue.dart';
 import 'domain/decoder_recovery.dart';
 import 'domain/mpv_tuning.dart';
 import 'domain/player_settings.dart';
@@ -70,10 +71,57 @@ class SessionState {
   static const _k = Object();
 }
 
-/// Owns one media_kit [Player] for the lifetime of the player screen.
-/// Created in the screen's initState, [dispose]d in its dispose: that is the
-/// only place a Player exists.
-class PlayerSession {
+/// What the player surface, its controls, the gestures and the track sheets
+/// read from and ask of a session. [PlayerSession] is the only real one; widget
+/// tests drive the same widgets with a fake that never loads libmpv.
+abstract interface class PlaybackSession {
+  ValueNotifier<SessionState> get state;
+  ValueNotifier<SubtitleStyle> get subStyle;
+
+  /// Incremented after the progress flush at an episode switch and at
+  /// completion: the page refreshes its ticks, bars and Resume.
+  ValueNotifier<int> get progressEpoch;
+  Playlist get playlist;
+  Player get player;
+
+  /// Only the video surface reads it (a test replaces the surface).
+  VideoController get video;
+
+  /// Plays [p] now; before boot has finished it only replaces the target.
+  Future<void> load(Playlist p);
+  Future<void> playIndex(int i);
+  Future<void> next();
+  Future<void> prev();
+  Future<void> retry();
+  Future<void> seek(Duration to);
+  Future<void> seekBy(Duration delta);
+
+  /// Pause and hold: see [PlayerSession.pause].
+  Future<void> pause();
+
+  /// The user presses play: ends a hold.
+  Future<void> play();
+  Future<void> togglePlay();
+  Future<void> flush();
+  void setAutoplayNext(bool on);
+  void cancelCountdown();
+  Future<void> advanceNow();
+  Future<void> selectAudio(AudioTrack t);
+  Future<void> selectSubtitle(SubtitleTrack t);
+  Future<void> selectVideo(VideoTrack t);
+  Future<void> loadExternalSubtitle(String urlOrPath);
+  Future<void> setSubtitleStyle(SubtitleStyle st);
+  Future<void> dispose();
+}
+
+/// The countdown labels (the UI shows them; autoplay off cancels both).
+const kNextCountdownLabel = 'Next episode';
+const kSkipCountdownLabel = 'Skipping to next file';
+
+/// Owns one media_kit [Player]. Created by the screen or the in-page player
+/// that shows it and [dispose]d with it: that is the only place a Player
+/// exists.
+class PlayerSession implements PlaybackSession {
   PlayerSession({
     required this.repo,
     required this.settings,
@@ -83,28 +131,32 @@ class PlayerSession {
     this.onHwdecAutoOff,
     this.cacheDir,
     this.graceTimer,
+    this.initialVolume,
+    @visibleForTesting this.createPlayer,
+    @visibleForTesting this.createVideo,
   }) : subStyle = ValueNotifier(settings.subtitleStyle),
-       state = ValueNotifier(SessionState(playlist: playlist)) {
+       state = ValueNotifier(SessionState(playlist: playlist)),
+       _queue = BootQueue(playlist),
+       _autoplayNext = settings.autoplayNext {
     _tracker = ProgressTracker(
       (id, {required positionMs, required durationMs}) =>
           repo.setProgress(id, positionMs: positionMs, durationMs: durationMs),
     );
-    player = Player(
-      configuration: PlayerConfiguration(
-        title: 'watchdog',
-        // mpv renders subtitles (ASS styling, sub-* props) on Linux. On Android
-        // libass needs a bundled font (libassAndroidFont), so there the
-        // Flutter SubtitleView draws plain text instead.
-        libass: useMpvSubtitles,
-        bufferSize: bufferBytes(android: Platform.isAndroid),
-      ),
+    final config = PlayerConfiguration(
+      title: 'watchdog',
+      // mpv renders subtitles (ASS styling, sub-* props) on Linux. On Android
+      // libass needs a bundled font (libassAndroidFont), so there the
+      // Flutter SubtitleView draws plain text instead.
+      libass: useMpvSubtitles,
+      bufferSize: bufferBytes(android: Platform.isAndroid),
     );
-    video = VideoController(
-      player,
-      configuration: VideoControllerConfiguration(
-        hwdec: hwdecValue(settings.hwdec),
-      ),
+    final videoConfig = VideoControllerConfiguration(
+      hwdec: hwdecValue(settings.hwdec),
     );
+    player = createPlayer?.call(config) ?? Player(configuration: config);
+    video =
+        createVideo?.call(player, videoConfig) ??
+        VideoController(player, configuration: videoConfig);
     _stats = startMpvStatsLog(player);
     _recovery = DecoderRecovery(
       hwOn: settings.hwdec == HwdecMode.auto,
@@ -123,26 +175,35 @@ class PlayerSession {
       player.stream.tracks.listen(_onTracks),
     ]);
     _target = playlist;
-    unawaited(_boot(playlist));
+    unawaited(_boot());
   }
 
-  Future<void> _boot(Playlist first) async {
+  Future<void> _boot() async {
     try {
       // Bounded: a stuck property call must never keep the file from opening.
       await applyStreamTuning(player).timeout(const Duration(seconds: 5));
       if (_disposed) return;
       await _applyStyle(subStyle.value).timeout(const Duration(seconds: 5));
+      final v = initialVolume;
+      if (v != null && !_disposed) {
+        await player
+            .setVolume(v.clamp(0.0, 100.0))
+            .timeout(const Duration(seconds: 5));
+      }
     } catch (e) {
       debugPrint('player boot: $e');
     }
     if (_disposed) return;
-    await _requestStart(first);
+    // What was asked for while tuning (load / next / jump), not the playlist
+    // the session was created with.
+    await _requestStart(_queue.complete());
   }
 
   /// True when mpv/libass draws subtitles (Linux); false = Flutter SubtitleView.
   static bool get useMpvSubtitles => !Platform.isAndroid;
 
   final Repository repo;
+  @override
   final ValueNotifier<SubtitleStyle> subStyle;
   final void Function(SubtitleStyle)? onSubtitleStyle;
 
@@ -159,9 +220,29 @@ class PlayerSession {
   /// dispose. Files outside it are never deleted.
   final String? cacheDir;
   final int countdownSeconds;
+
+  /// Player volume (0-100) applied at boot; null leaves mpv's own.
+  final double? initialVolume;
+
+  /// Tests build the session over a fake `Player` (libmpv is never loaded).
+  final Player Function(PlayerConfiguration)? createPlayer;
+  final VideoController Function(Player, VideoControllerConfiguration)?
+  createVideo;
+  @override
   final ValueNotifier<SessionState> state;
+  @override
+  final progressEpoch = ValueNotifier<int>(0);
+  @override
   late final Player player;
+  @override
   late final VideoController video;
+  final BootQueue _queue;
+  bool _autoplayNext;
+
+  /// [pause] was called: starts open paused and no countdown runs, until the
+  /// user presses play or a new request ([load] and the navigation methods)
+  /// arrives.
+  bool _held = false;
   late final ProgressTracker _tracker;
   late final DecoderRecovery _recovery;
   Timer? _stats;
@@ -184,6 +265,7 @@ class PlayerSession {
   // Player.dispose() runs (it listens for the player's disposal), so
   // disposing the Player in [dispose] is sufficient.
 
+  @override
   Playlist get playlist => state.value.playlist;
 
   // ---------------------------------------------------------------- playback
@@ -210,8 +292,10 @@ class PlayerSession {
   }) async {
     if (_disposed || !current()) return;
     _cancelCountdown();
+    final switching = _opened;
     await _tracker.flush();
     _tracker.end();
+    if (switching && !_disposed) progressEpoch.value++;
     final file = p.current;
     // Ad-hoc local files (id <= 0) have no watch row: no resume, no progress.
     final tracked = file.id > 0;
@@ -239,6 +323,7 @@ class PlayerSession {
     try {
       await player.open(
         Media(file.url, start: start > Duration.zero ? start : null),
+        play: !_held,
       );
     } catch (e) {
       if (current()) _fail('$e');
@@ -247,18 +332,55 @@ class PlayerSession {
     _gate.ready(epoch);
   }
 
+  /// Plays [p] now (the page asked for another episode or another queue). While
+  /// the session is still booting only the held target changes, and boot opens
+  /// it once. Ends a [pause] hold.
+  @override
+  Future<void> load(Playlist p) async {
+    _held = false;
+    if (_queue.load(p)) {
+      _syncBootState();
+      return;
+    }
+    await _requestStart(p);
+  }
+
+  /// The UI of a session that is still booting shows what will open.
+  void _syncBootState() {
+    if (_disposed) return;
+    state.value = state.value.copyWith(playlist: _queue.target);
+  }
+
   /// Jump to queue item [i].
+  @override
   Future<void> playIndex(int i) async {
+    _held = false;
+    if (_queue.playIndex(i)) {
+      _syncBootState();
+      return;
+    }
     final p = _target.jumpTo(i);
     if (p != null) await _requestStart(p);
   }
 
+  @override
   Future<void> next() async {
+    _held = false;
+    if (_queue.next()) {
+      _syncBootState();
+      return;
+    }
     final p = _target.next();
     if (p != null) await _requestStart(p);
   }
 
+  @override
   Future<void> prev() async {
+    _held = false;
+    if (_queue.prev()) {
+      _syncBootState();
+      return;
+    }
     // Restart the current file first when we are past the start (like most
     // players); a second press goes to the previous file.
     if (player.state.position > const Duration(seconds: 5) ||
@@ -271,8 +393,54 @@ class PlayerSession {
   }
 
   /// Reopen the current file at the last known position.
-  Future<void> retry() => _requestStart(_target, startAt: _lastPosition);
+  @override
+  Future<void> retry() {
+    _held = false;
+    if (_queue.booting) return Future.value();
+    return _requestStart(_target, startAt: _lastPosition);
+  }
 
+  /// Pauses and holds. A running next-episode or skip countdown is cancelled,
+  /// and a start that is queued, still booting or retrying in software opens
+  /// paused until the user presses play ([play], [togglePlay]) or asks for
+  /// something new ([load], [playIndex], [next], [prev], [retry]).
+  @override
+  Future<void> pause() async {
+    if (_disposed) return;
+    _held = true;
+    if (_countdown != null || state.value.countdown != null) {
+      cancelCountdown();
+    }
+    try {
+      await player.pause();
+    } catch (e) {
+      debugPrint('player pause: $e');
+    }
+  }
+
+  /// The user presses play: ends a hold.
+  @override
+  Future<void> play() async {
+    _held = false;
+    await player.play();
+  }
+
+  @override
+  Future<void> togglePlay() async {
+    _held = false;
+    await player.playOrPause();
+  }
+
+  /// Follows the Autoplay switch live. Turning it off cancels a running
+  /// countdown (next episode, or skipping a broken file).
+  @override
+  void setAutoplayNext(bool on) {
+    if (_disposed || _autoplayNext == on) return;
+    _autoplayNext = on;
+    if (!on && state.value.countdown != null) cancelCountdown();
+  }
+
+  @override
   Future<void> seek(Duration to) async {
     // Seeking back after the file ended cancels the pending auto-advance.
     if (state.value.countdown != null && state.value.error == null) {
@@ -288,6 +456,7 @@ class PlayerSession {
     (Object e) => debugPrint('player progress write failed: $e'),
   );
 
+  @override
   Future<void> seekBy(Duration delta) async {
     final dur = player.state.duration;
     var t = player.state.position + delta;
@@ -297,19 +466,24 @@ class PlayerSession {
   }
 
   /// Persist progress now (pause, background, close).
+  @override
   Future<void> flush() => _tracker.flush();
 
   // ------------------------------------------------------------- track API
 
+  @override
   Future<void> selectAudio(AudioTrack t) async {
     _userPickedAudio = true;
     await player.setAudioTrack(t);
   }
 
+  @override
   Future<void> selectSubtitle(SubtitleTrack t) => player.setSubtitleTrack(t);
+  @override
   Future<void> selectVideo(VideoTrack t) => player.setVideoTrack(t);
 
   /// Load an external subtitle from a URL or local path and select it.
+  @override
   Future<void> loadExternalSubtitle(String urlOrPath) async {
     final s = urlOrPath.trim();
     if (s.isEmpty) return;
@@ -335,6 +509,7 @@ class PlayerSession {
   }
 
   /// Apply + persist a subtitle style live.
+  @override
   Future<void> setSubtitleStyle(SubtitleStyle st) async {
     subStyle.value = st;
     onSubtitleStyle?.call(st);
@@ -388,8 +563,9 @@ class PlayerSession {
         await _tracker.flush();
       }
       if (_disposed) return;
-      if (settings.autoplayNext && playlist.hasNext) {
-        _runCountdown('Next episode', next);
+      progressEpoch.value++;
+      if (_autoplayNext && !_held && playlist.hasNext) {
+        _runCountdown(kNextCountdownLabel, next);
       }
     }());
   }
@@ -464,8 +640,8 @@ class PlayerSession {
     _safe(_tracker.flush());
     // Skip to the next file after the message, but give up after 2 failures
     // in a row (server down would otherwise cascade through the season).
-    if (playlist.hasNext && settings.autoplayNext && _failures.canSkip) {
-      _runCountdown('Skipping to next file', next);
+    if (playlist.hasNext && _autoplayNext && !_held && _failures.canSkip) {
+      _runCountdown(kSkipCountdownLabel, next);
     }
   }
 
@@ -506,12 +682,15 @@ class PlayerSession {
   }
 
   /// Stop the pending auto-advance (user pressed Cancel).
+  @override
   void cancelCountdown() {
     _cancelCountdown();
+    if (_disposed) return;
     state.value = state.value.copyWith(countdown: null, countdownLabel: null);
   }
 
   /// Skip the wait and advance immediately.
+  @override
   Future<void> advanceNow() async {
     if (state.value.countdown != null) await next();
   }
@@ -523,6 +702,7 @@ class PlayerSession {
 
   // ---------------------------------------------------------------- dispose
 
+  @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -541,5 +721,6 @@ class PlayerSession {
     await _dropOwnedSub();
     state.dispose();
     subStyle.dispose();
+    progressEpoch.dispose();
   }
 }

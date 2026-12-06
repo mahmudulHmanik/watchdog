@@ -5,8 +5,9 @@
 Repo: https://github.com/mahmudulHmanik/watchdog (public). Flutter project/package name `watchdog`, Android app id `dev.watchdog.watchdog` (debug builds `dev.watchdog.watchdog.debug`), display name "watchdog" (lowercase). Icon: folded-ribbon W (cream front strokes, Everforest green folded strokes, on `#232a2e`); sources in `assets/icon/*.svg`, regenerate Android icons with `dart run flutter_launcher_icons`.
 
 ## Status snapshot (2026-11-22)
+- **Branch `ui-rework` (local, NOT pushed, NOT released; 2026-12-06): adaptive YouTube-style UI for Android and Linux.** Window size picks the chrome (compact bottom bar / rail / guide), input type (Android = touch, Linux = pointer) picks the interactions. Milestone 1 (shell, Home, Search, Downloads, Settings) is committed (`64fcdb8`); milestone 2 (in-page player, title/watch page with episode panel and "More like this", keyboard shortcuts) is in the working tree, not committed. Plan, decisions and carry-over notes: `docs/UI-REWORK-PLAN.md`. Nothing has run on the phone or on a Linux desktop yet; only widget tests (full suite green at the last gate) and builds exist. Device checks still open: texture surviving the GlobalKey moves, real fullscreen/orientation/system bars, Android 16 predictive back, wakelock/brightness, GTK cursor + double-click, real-font layout, TalkBack. No release until the owner has tried it. Behaviour changes to judge: tablets no longer lock to portrait in the player; Home phone header and banner scroll away; endless "Recently added" replaces "See all"; a title tap opens its page and waits for Play. **Owner feedback round 1 (2026-12-06), built in the working tree, re-test pending:** themes cut to Claude-style System/Light/Dark with one pill shape (see Themes below), phone keyboard lag fixed (shell does not resize; tabs see the window without the keyboard; rule: never read `MediaQuery.of` in a tab or sheet body, read `viewInsetsOf` in a leaf), PC video stutter fixed by `video-timing-offset=0` on desktop (mpv's render call blocked Flutter's raster thread ~30 ms per frame). Details: `docs/UI-REWORK-PLAN.md` end, TASKS.md T7.7-T7.8.
 - **Latest release: v0.3.4 (2026-11-23), final, arm64 APK + Linux x64 tarball, each with `.sha256`.** It fixes choppy video on Linux: media_kit_video fell back to CPU ("S/W") rendering because no EGL context is current on the platform thread under Flutter's Impeller (`EGL display or context is invalid`); `third_party/media_kit_video` (patched 2.0.1, see its `PATCHES.md`, wired by `dependency_overrides`) takes the display from GDK so it renders on the GPU (`H/W rendering with isolated EGL context`; measured 6-40 -> steady 24 frames/s on an i3-4130). Android code is unchanged in 0.3.4. Not tested: X11 sessions, non-Intel GPUs, the pre-release phone upgrade (phone was offline; same signing key, build 7 > 6). `WATCHDOG_SELFTEST_VIDEO=1` (lib/dev) is a flaky dev shortcut; trust real playback. Previous: **v0.3.3**, arm64 APK + `.sha256`, signed with the NEW key (see Release signing). It ships the new folded-ribbon W app icon (branch `icon-ribbon-w`, launcher icons regenerated with `dart run flutter_launcher_icons`) on top of v0.3.2's decoder fallback (phones whose hardware video decoder fails, e.g. the owner's girlfriend's Realme C17 / Android 11 / SD460, showed "Could not open codec" on every video: grace window for decoder errors, one automatic software-decoding retry remembered per phone, Settings -> Playback -> Hardware decoding (Auto/Off), clearer message + "Open in external player"; still NOT verified on that phone). `main` holds the same code. Earlier: v0.3.2 and v0.3.1 (final), v0.3.0 and v0.2.0 (pre-releases); v0.1.0 deleted (signed with a lost key).
-- **Shipped**: browse/search/filters, in-app player (media_kit) with gestures and track sheet, season-grouped playlists, downloads to `Movies/watchdog`, in-app updates (API + feed fallback), 9 themes + Box/Rounded shapes, skeleton index via the h5ai JSON API (usable in seconds, ~3.5 min full re-index on the phone), lazy file lists, schema v3 (index DB ~190 MB -> ~22 MB), Storage controls, optional TMDB (details, filters, actor search), Settings reorganised into six groups.
+- **Shipped**: browse/search/filters, in-app player (media_kit) with gestures and track sheet, season-grouped playlists, downloads to `Movies/watchdog`, in-app updates (API + feed fallback), Claude-style light/dark themes (pill-only, since ui-rework; 23 themes + Box/Rounded shapes up to v0.3.4), skeleton index via the h5ai JSON API (usable in seconds, ~3.5 min full re-index on the phone), lazy file lists, schema v3 (index DB ~190 MB -> ~22 MB), Storage controls, optional TMDB (details, filters, actor search), Settings reorganised into six groups.
 - **Quality bar at release**: `dart analyze` clean, `flutter test` 1,009 passed. Device checks done on the owner's phone: v2->v3 migration on real data, lazy loading of a never-opened series, Storage block, full re-index, Settings pages, in-place upgrade 0.3.0 -> 0.3.1.
 - **Open items** (details in TASKS.md): T5.11 TMDB fill is slow for a full library (cache lookups by name+year, raise ~5 req/s default, prioritise opened titles); T4.7 prove the in-app download+install end to end (needs a release newer than the installed one); T4.8 duplicate ASS subtitle lines; unverified: from-empty first run, off-BDIX behaviour, playing an episode of a lazily loaded title, Linux build (needs `cmake` and libsecret headers); cosmetics (cramped "11-12" episode-number column, low "Indexing" total estimate early in a run).
 - **Resuming a session**: read this file, then TASKS.md, run `git status` and `git log --oneline -5`. Everything here is the source of truth, not chat history.
@@ -37,6 +38,7 @@ Repo: https://github.com/mahmudulHmanik/watchdog (public). Flutter project/packa
 
 ## Decisions already made (don't relitigate)
 - **Not a web app.** Browsers can't switch audio tracks in MKV (Chrome/Firefox lack `audioTracks`), block HTTP media on HTTPS pages, and need CORS. A backend/transcoder was rejected (no server to run).
+- **Adaptive UI (ui-rework)**: one presentation for both platforms; size picks layout (compact < 640 wide, or touch with shortest side < 600; rail 640-1199; guide >= 1200), `Theme.platform`/`isPointer` picks interactions. The shell holds ONE nested content navigator; sheets, dialogs and menus use the root navigator. Pages inside the shell use a non-predictive transition (`_withoutPredictiveBack` in `shell_frame.dart`) because on Android 16 a page that is current on a nested navigator claims the back swipe and would close the page behind a sheet. Fullscreen and orientation go through `PlayerSystemUi` only. The title page owns the player: it mounts one `InlinePlayer` after the first Play and closes it before the page goes away; a new session waits on `playerDisposalProvider.idle`. Keep these unless a device test proves otherwise.
 - **Flutter** — one codebase for Android + Linux. Native Kotlin was considered (lighter) but rejected to avoid two codebases.
 - In-app player: **media_kit** (libmpv). Handles MKV, AC3/DTS, ASS subs, track selection.
 - **License: Apache-2.0** (open source, wants credit). Credit via `NOTICE`, README author line, in-app About screen; author handle `mhm` (no email anywhere). The repo is public. The Android build bundles LGPL libmpv/FFmpeg: analysis and the pending decision are in `docs/LICENSE-ANALYSIS.md`.
@@ -85,18 +87,20 @@ Lightweight targets: arm64-only, `--split-per-abi` (release APK ~38 MB); index o
 ## Architecture
 ```
 lib/
-├── core/        config (crawl_config v2), theme tokens, app_info (version)
+├── core/        config (crawl_config v2), theme tokens, app_info (version),
+│                layout/ (breakpoints, input type, poster grid maths), ui/ (adaptive panel/menu, rail, page scaffold)
 ├── crawler/     h5ai_api, skeleton*, fast_listing, host_limiter, bounded_queue, title_files,
 │                HTML listing/classifier/parsing (kept as fallback + per-title loader)
 ├── data/        drift DB (schema v3), FTS5, filters (incl. TMDB), repository contract, watch progress
 ├── tmdb/        client, matcher, sync service, settings/secret storage, providers
 ├── features/
 │   ├── browse/  home grids, image cache (AppImage/ImageStore), formatters
+│   ├── shell/   adaptive frame: bottom bar / rail / guide, top bar, one nested content navigator, shortcuts + help
 │   ├── home/    home screen, BDIX pill, continue row, category picker
 │   ├── search/  fuzzy search, filter bar (incl. TMDB), actor strip
 │   ├── series/  playlist model + labels (season headers), autoplay next, resume
-│   ├── player/  media_kit player, gestures (seek/brightness/system volume), track sheet, playlist view
-│   ├── title/   title screen, TMDB block, Fix match sheet, file loading states, file actions
+│   ├── player/  InlinePlayer (one widget, moves between the page slot, theater and fullscreen), PlayerHandle/PlaybackScope contract, PlayerSystemUi (the only fullscreen/orientation door), session, gestures, controls, keys, track sheet
+│   ├── title/   title/watch page (owns the PlayerHandle; pinned, wide and theater layouts), episode panel, More like this, TMDB block, Fix match sheet, file loading states, file actions
 │   ├── downloads/ downloader backend, download id resolution
 │   ├── index/   index service (skeleton + fallback), meta, banner/sheet UI
 │   ├── update/  GitHub release check (API + feed fallback), installer hand-off, cleanup
@@ -114,27 +118,24 @@ Filters: category, year, language, quality, TMDB genre/rating/original language/
 ## UI
 Original mockups (6 screens): https://claude.ai/artifact/5GXokiYz6TgqRafKEZDyPD (design intent; the implemented UI differs in Settings (six groups), title screens (TMDB block), search (TMDB filters + actor strip) and Home (indexing banner)).
 
-### Themes (Omarchy palettes)
-| Token | Tokyo Night | Everforest | Catppuccin Latte |
-|---|---|---|---|
-| bg | #1a1b26 | #2d353b | #eff1f5 |
-| bar | #16161e | #232a2e | #e6e9ef |
-| card | #24283b | #343f44 | #e6e9ef |
-| highlight | #292e42 | #3d484d | #dce0e8 |
-| border | #414868 | #56635f | #bcc0cc |
-| text | #c0caf5 | #d3c6aa | #4c4f69 |
-| muted | #9aa5ce | #a6b0a0 | #5c5f77 |
-| accent | #7aa2f7 | #a7c080 | #1e66f5 |
-| onAccent | #16161e | #232a2e | #eff1f5 |
-| ok | #9ece6a | #a7c080 | #40a02b |
+### Themes (ui-rework: Claude-style light and dark, pill-only)
+Two palettes in `lib/core/theme/palettes.dart` (`claudeLight`, `claudeDark`; `allPalettes`), chosen by `ThemeChoice` (System / Light / Dark; default System, follows the OS live). One shape: pill buttons, chips, inputs, switches and nav indicators; 16 px cards and menus, 24 px sheets with a handle, 1 px borders, Inter only. The 23 Omarchy palettes, "Follow Omarchy", Box shape and the bundled JetBrains Mono are gone. Old `theme.json` maps: `followSystem`/`followOmarchy`/no palette -> System; the five old light ids (`latte`, `flexoki-light`, `lupine`, `rose-pine`, `white`) -> Light; any other palette -> Dark.
 
-Six more Omarchy palettes exist in the app (9 total) plus "Follow system / Omarchy theme" (Linux reads `~/.local/state/omarchy/current/theme/colors.toml`).
+| Token | Light | Dark |
+|---|---|---|
+| bg | #FAF9F5 | #262624 |
+| bar | #F5F4ED | #1F1E1D |
+| card | #FFFFFF | #30302E |
+| highlight | #EFEDE4 | #3A3A37 |
+| border | #E3E0D3 | #4A4A46 |
+| text | #141413 | #FAF9F5 |
+| muted | #6B6A64 | #A8A69C |
+| accent | #B5532F | #D97757 |
+| onAccent | #FFFFFF | #1F1E1D |
+| ok | #2E7D4F | #7FBF8E |
+| error | #B3261E | #F28B82 |
 
-**Defaults: Everforest theme + Box (Omarchy) shape.**
-
-### Shape modes
-- **Rounded**: pills (999) for chips/toggles, 12–14 px cards/inputs/buttons, 22 px top-rounded sheets with grab handle, Inter.
-- **Box (Omarchy)**: radius 0 everywhere; selected/focused = transparent fill + 2px accent border (Hyprland active-window look); sheets get 2px accent top border, no handle; monospace font (JetBrains Mono bundled; Omarchy default Caskaydia Mono Nerd Font).
+Contrast is unit-tested (`test/ui/palettes_test.dart`): text, muted and onAccent clear 4.5:1 on every surface; accent as text clears 4.5:1 only on the page background (3:1 on card/highlight), so accent text sits on bg.
 
 ## Build & delivery
 - Local build: `flutter build apk --release --split-per-abi --target-platform android-arm64` → `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`; install with `adb install -r`. Helper scripts: `scripts/build-android.sh`, `scripts/install-android.sh`, `scripts/build-linux.sh`, `scripts/release.sh`.
@@ -144,7 +145,7 @@ Six more Omarchy palettes exist in the app (9 total) plus "Follow system / Omarc
 ## Phases (all done unless noted)
 1. **Core** — crawler, index, fuzzy search, filters, external player, copy URL, download.
 2. **Player** — media_kit player, track switching, series playlist, auto-next, resume.
-3. **Polish** — themes, shapes, settings, Linux build + Follow Omarchy.
+3. **Polish** — themes, shapes, settings, Linux build + Follow Omarchy (themes cut to light/dark in ui-rework).
 4. **Field fixes** — player init, gestures, downloads to `Movies/watchdog`, in-app updates, season labels, system volume.
 5. **TMDB** — client, matcher, sync, filters, actor search, UI, attribution (shipped v0.3.0).
 6. **First-run speed + storage** — skeleton crawl, lazy files, schema v3, Storage controls (shipped v0.3.0); update fallback (v0.3.1).

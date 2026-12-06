@@ -212,6 +212,9 @@ class _ShellFrameState extends ConsumerState<ShellFrame> {
           onCategory: _openCategory,
         ),
         drawerEnableOpenDragGesture: false,
+        // The keyboard covers the bottom of the window: only the page that
+        // has a text field moves for it, never the tabs (see [_TabStack]).
+        resizeToAvoidBottomInset: false,
         body: IndexEvents(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -252,25 +255,23 @@ class _ShellFrameState extends ConsumerState<ShellFrame> {
                       _Hideable(
                         hidden: !side,
                         // The top bar already cleared the top inset.
-                        child: Builder(
-                          builder: (context) => MediaQuery.removePadding(
-                            context: context,
-                            removeTop: true,
-                            child: guide
-                                ? SideGuide(
-                                    key: const Key('shell-guide'),
-                                    onTab: _goTab,
-                                    onCategory: _openCategory,
-                                  )
-                                : SideRail(
-                                    key: const Key('shell-rail'),
-                                    onTab: _goTab,
-                                  ),
-                          ),
+                        child: _ClearedInsets(
+                          top: true,
+                          left: false,
+                          child: guide
+                              ? SideGuide(
+                                  key: const Key('shell-guide'),
+                                  onTab: _goTab,
+                                  onCategory: _openCategory,
+                                )
+                              : SideRail(
+                                  key: const Key('shell-rail'),
+                                  onTab: _goTab,
+                                ),
                         ),
                       ),
                     Expanded(
-                      child: _content(topBar: topBar, side: side),
+                      child: _content(context, topBar: topBar, side: side),
                     ),
                   ],
                 ),
@@ -287,35 +288,58 @@ class _ShellFrameState extends ConsumerState<ShellFrame> {
 
   /// The content navigator. The window size stays as it is; only the insets
   /// the chrome has already cleared are removed.
-  Widget _content({required bool topBar, required bool side}) => Builder(
-    builder: (context) => MediaQuery.removePadding(
-      context: context,
-      removeTop: topBar,
-      removeLeft: side,
-      // A semantics boundary: the first route's barrier would otherwise hide
-      // the top bar and the side navigation from screen readers.
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        child: NavigatorPopHandler<Object?>(
-          onPopWithResult: (_) => _systemBack(),
-          child: _Tabs(
-            tabs: widget.tabs,
-            child: Theme(
-              data: _withoutPredictiveBack(Theme.of(context)),
-              child: Navigator(
-                key: _nav.content,
-                observers: _observers,
-                onGenerateRoute: (settings) => MaterialPageRoute<void>(
-                  settings: settings,
-                  builder: (_) => const _TabStack(),
-                ),
+  Widget _content(
+    BuildContext context, {
+    required bool topBar,
+    required bool side,
+  }) => _ClearedInsets(
+    top: topBar,
+    left: side,
+    // Built here, not under the insets: they change on every frame of the
+    // soft keyboard's animation, and the navigator must not follow.
+    // A semantics boundary: the first route's barrier would otherwise hide
+    // the top bar and the side navigation from screen readers.
+    child: Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: NavigatorPopHandler<Object?>(
+        onPopWithResult: (_) => _systemBack(),
+        child: _Tabs(
+          tabs: widget.tabs,
+          child: Theme(
+            data: _withoutPredictiveBack(Theme.of(context)),
+            child: Navigator(
+              key: _nav.content,
+              observers: _observers,
+              onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => const _TabStack(),
               ),
             ),
           ),
         ),
       ),
     ),
+  );
+}
+
+/// Takes the insets that the chrome already clears off [child]. Only this
+/// widget follows the window's insets; [child] is the same instance each time.
+class _ClearedInsets extends StatelessWidget {
+  const _ClearedInsets({
+    required this.top,
+    required this.left,
+    required this.child,
+  });
+  final bool top, left;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.removePadding(
+    context: context,
+    removeTop: top,
+    removeLeft: left,
+    child: child,
   );
 }
 
@@ -382,14 +406,72 @@ class _Tabs extends InheritedWidget {
   bool updateShouldNotify(_Tabs old) => old.tabs != tabs;
 }
 
+/// Tabs with a text field that has to stay above the soft keyboard when they
+/// are shown beside the rail or guide (on compact windows their pages are
+/// pushed over the tabs instead).
+const _keyboardTabs = {tabSettings};
+
 class _TabStack extends ConsumerWidget {
   const _TabStack();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => IndexedStack(
-    index: ref.watch(navIndexProvider),
-    children: context.dependOnInheritedWidgetOfExactType<_Tabs>()!.tabs,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(navIndexProvider);
+    final wide = chromeOf(context) != Chrome.compact;
+    final tabs = context.dependOnInheritedWidgetOfExactType<_Tabs>()!.tabs;
+    return IndexedStack(
+      index: index,
+      children: [
+        for (var i = 0; i < tabs.length; i++)
+          _KeyboardFree(
+            free: !(wide && i == index && _keyboardTabs.contains(i)),
+            child: tabs[i],
+          ),
+      ],
+    );
+  }
+}
+
+/// The tabs do not move for the soft keyboard. The search box is at the top of
+/// its tab and the keyboard only covers the foot of the results. A tab sees the
+/// window as it is with the keyboard away, so what changes on every frame of
+/// the keyboard's animation (the insets, and the system bars they cover)
+/// rebuilds and lays out nothing in it, a hidden tab included ([IndexedStack]
+/// lays out all of them). Pages pushed over the tabs keep the insets: they
+/// cover the bottom bar, and a Scaffold there makes room for the keyboard.
+class _KeyboardFree extends StatefulWidget {
+  const _KeyboardFree({required this.free, required this.child});
+
+  /// False: the tab has a text field of its own and sees the window as it is.
+  final bool free;
+  final Widget child;
+
+  @override
+  State<_KeyboardFree> createState() => _KeyboardFreeState();
+}
+
+class _KeyboardFreeState extends State<_KeyboardFree> {
+  /// The bottom padding as it was when the keyboard last was away.
+  double? _padding, _viewPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    var data = media;
+    if (widget.free) {
+      if (media.viewInsets.bottom == 0) {
+        _padding = media.padding.bottom;
+        _viewPadding = media.viewPadding.bottom;
+      }
+      data = media.copyWith(
+        viewInsets: media.viewInsets.copyWith(bottom: 0),
+        padding: media.padding.copyWith(bottom: _padding),
+        viewPadding: media.viewPadding.copyWith(bottom: _viewPadding),
+      );
+    }
+    // Always a MediaQuery, so that the tab keeps its state when this changes.
+    return MediaQuery(data: data, child: widget.child);
+  }
 }
 
 /// The page routes on the content navigator. Popups pushed there (a dropdown,

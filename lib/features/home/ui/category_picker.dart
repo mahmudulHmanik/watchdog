@@ -18,10 +18,13 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref) async {
   final selected = ref.read(homeKindProvider) == null
       ? ref.read(selectedCategoryProvider)
       : _noRow;
+  // One widget for every build: the sheet's route asks for it again on each
+  // frame of the soft keyboard's animation, and the list is not rebuilt.
+  final sheet = CategorySheet(categories: cats, selected: selected);
   final pick = await showAdaptivePanel<(int?,)>(
     context,
     isScrollControlled: true,
-    builder: (_) => CategorySheet(categories: cats, selected: selected),
+    builder: (_) => sheet,
   );
   if (pick != null && context.mounted) pickHomeChip(ref, categoryId: pick.$1);
 }
@@ -60,8 +63,7 @@ class _CategorySheetState extends State<CategorySheet> {
   Widget build(BuildContext context) {
     final items = _matches;
     final h = MediaQuery.sizeOf(context).height;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    return _AboveKeyboard(
       child: SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: h * 0.8),
@@ -118,6 +120,19 @@ class _CategorySheetState extends State<CategorySheet> {
   }
 }
 
+/// Lifts [child] above the soft keyboard. Only this follows the keyboard's
+/// animation: [child] is the same widget on each of its frames.
+class _AboveKeyboard extends StatelessWidget {
+  const _AboveKeyboard({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: child,
+  );
+}
+
 class _CategoryRow extends StatelessWidget {
   const _CategoryRow({
     super.key,
@@ -151,7 +166,6 @@ class _CategoryRow extends StatelessWidget {
                     // As wide as the selected border, so rows never shift.
                     border: Border.all(
                       color: focused ? t.accent : Colors.transparent,
-                      width: t.box ? 2 : 1,
                     ),
                   ),
             child: Row(

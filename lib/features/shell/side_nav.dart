@@ -306,7 +306,6 @@ class _GuideRow extends StatelessWidget {
                     // As wide as the selected border, so rows never shift.
                     border: Border.all(
                       color: focused ? t.accent : Colors.transparent,
-                      width: t.box ? 2 : 1,
                     ),
                   ),
             child: Row(

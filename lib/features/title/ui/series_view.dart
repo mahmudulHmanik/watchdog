@@ -1,246 +1,281 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
-import 'package:watchdog/crawler/title_files.dart' show TitleFilesResult;
-import 'package:watchdog/data/models.dart' show Season;
+import 'package:watchdog/core/layout/adaptive.dart';
+import 'package:watchdog/data/models.dart';
 import 'package:watchdog/data/repository.dart';
 import 'package:watchdog/features/browse/browse_providers.dart';
 import 'package:watchdog/features/player/player_providers.dart';
 
-import '../player_actions.dart';
 import '../resume.dart';
 import '../title_providers.dart';
-import '../episode_title.dart';
 import 'compact_switch.dart';
 import 'file_actions_sheet.dart' show describeError, showToast;
 import 'file_tile.dart';
 import 'files_state.dart';
-import 'title_header.dart';
+import 'watch_layout.dart';
 
-/// YouTube-style playlist: header, Play/Resume, season chips, autoplay row,
-/// episode rows. Metadata and season chips (with stored episode counts) show
-/// at once; the episode area shows loading / error / empty states until the
-/// title's files are loaded ([load], see `titleFilesProvider`).
-class SeriesView extends ConsumerStatefulWidget {
-  const SeriesView(this.d, {super.key, required this.load});
-  final TitleDetail d;
-  final AsyncValue<TitleFilesResult> load;
+/// The episodes of a series, as slivers: heading, season chips, the
+/// "3 / 10 · Autoplay next" row, season actions, then the episode rows (lazy).
+/// Metadata and season chips (with stored episode counts) show at once; the
+/// rows show loading / error / empty states until the title's files are loaded.
+class SeriesView extends ConsumerWidget {
+  const SeriesView({
+    super.key,
+    required this.title,
+    required this.seasons,
+    required this.states,
+    required this.phase,
+    required this.loadError,
+    required this.selected,
+    required this.onSelect,
+    required this.resume,
+    required this.playingId,
+    required this.onPlayFile,
+    required this.onPlaySeason,
+    required this.onReload,
+  });
+  final MediaTitle title;
+
+  /// In display order (numbered seasons, then specials).
+  final List<SeasonEpisodes> seasons;
+  final Map<int, WatchState> states;
+  final FilesPhase phase;
+  final Object? loadError;
+
+  /// Index of the open season chip, and its pick.
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  /// What Play starts next, and the file the player has loaded.
+  final MediaFile? resume;
+  final int? playingId;
+  final ValueChanged<MediaFile> onPlayFile;
+  final ValueChanged<int> onPlaySeason;
+  final VoidCallback onReload;
 
   @override
-  ConsumerState<SeriesView> createState() => _SeriesViewState();
-}
-
-class _SeriesViewState extends ConsumerState<SeriesView> {
-  int _selected = 0; // index into displayOrder
-
-  void _refresh() {
-    ref.invalidate(titleDetailProvider(widget.d.title.id));
-    ref.invalidate(continueWatchingProvider);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final d = widget.d;
-    final t = d.title;
-    final seasons = displayOrder(d.seasons);
-    final phase = filesPhase(d, widget.load);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pad = PagePad.of(context);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final ready = phase == FilesPhase.ready;
-    void reload() => reloadTitleFiles(ref, t.id);
+    final t = title;
+
     Widget stateRow(int expected) => switch (phase) {
       FilesPhase.loading => FilesLoadingRows(
         rows: expected <= 0 ? 3 : expected.clamp(1, 6),
       ),
-      FilesPhase.error => FilesErrorRow(
-        error: widget.load.error,
-        onRetry: reload,
-      ),
-      FilesPhase.ready => FilesEmptyRow(onReload: reload),
+      FilesPhase.error => FilesErrorRow(error: loadError, onRetry: onReload),
+      FilesPhase.ready => FilesEmptyRow(onReload: onReload),
     };
+
+    if (seasons.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionHeading('Episodes', onReload: onReload),
+            stateRow(0),
+          ],
+        ),
+      );
+    }
+
     Future<void> guarded(Future<Object?> Function() f) async {
       try {
         await f();
       } catch (e) {
         if (context.mounted) showToast(context, describeError(e), error: true);
       }
-      _refresh();
+      ref
+        ..invalidate(titleDetailProvider(t.id))
+        ..invalidate(continueWatchingProvider);
     }
 
-    if (seasons.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: () async => reload(),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [TitleHeader(t), stateRow(0)],
-        ),
-      );
-    }
-    final tk = context.tokens;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final sel = seasons[_selected.clamp(0, seasons.length - 1)];
-    final resume = ready ? pickResume(d.seasons, d.states) : null;
-    final resuming =
-        resume != null && (d.states[resume.id]?.positionMs ?? 0) > 0;
-    final repo = ref.read(repositoryProvider);
-    final actions = ref.read(playerActionsProvider);
+    final sel = seasons[selected.clamp(0, seasons.length - 1)];
     final autoplay =
         ref.watch(playerSettingsProvider).value?.autoplayNext ?? true;
     final playable = sel.files.where((f) => f.playable).toList();
     final allWatched =
         playable.isNotEmpty &&
-        playable.every((f) => d.states[f.id]?.watched ?? false);
-    final curIdx = resume == null
+        playable.every((f) => states[f.id]?.watched ?? false);
+    final here = playingId ?? resume?.id;
+    final curIdx = here == null
         ? -1
-        : sel.files.indexWhere((f) => f.id == resume.id);
-    final resumeSeason = resume == null
-        ? null
-        : seasons
-              .where((s) => s.files.any((f) => f.id == resume.id))
-              .firstOrNull;
-    String two(int v) => v.toString().padLeft(2, '0');
-    final subtitle = resume == null || resumeSeason == null
-        ? null
-        : () {
-            final head = [
-              if (resumeSeason.season.number > 0)
-                'S${two(resumeSeason.season.number)}',
-              if (episodeLabel(resume).isNotEmpty) episodeLabel(resume),
-            ].join(' · ');
-            final title = cleanEpisodeTitle(
-              resume.name,
-              t.name,
-              episode: resume.episode,
-              special: resumeSeason.season.number == 0,
-            );
-            final generic = RegExp(r'^(?:Episode|Special)(?: \d+)?$');
-            return generic.hasMatch(title) ? head : '$head — $title';
-          }();
-
+        : sel.files.indexWhere((f) => f.id == here);
     final shown = ready && sel.files.isNotEmpty ? sel.files.length : 1;
-    return RefreshIndicator(
-      onRefresh: () async {
-        reload();
-        try {
-          await ref.read(titleFilesProvider(t.id).future);
-        } catch (_) {}
-      },
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: shown + 1,
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TitleHeader(t, subtitle: subtitle),
-                if (ready && resume != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text(resuming ? 'Resume' : 'Play'),
-                      onPressed: () => guarded(
-                        () => actions.playEpisode(context, repo, t, resume),
-                      ),
-                    ),
+    final pointer = isPointer(context);
+
+    Widget chip(int k) => ChoiceChip(
+      label: Text(_chipLabel(seasons[k].season, ready)),
+      selected: k == selected,
+      onSelected: (_) => onSelect(seasons[k].season.id),
+    );
+
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionHeading('Episodes', onReload: onReload),
+              // A mouse cannot swipe: the chips wrap, all in view.
+              if (pointer)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pad, 0, pad, 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var k = 0; k < seasons.length; k++) chip(k),
+                    ],
                   ),
+                )
+              else
                 SizedBox(
                   height: 52,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.all(8).copyWith(left: 16),
+                    padding: EdgeInsets.fromLTRB(pad, 8, pad, 8),
                     itemCount: seasons.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, k) => ChoiceChip(
-                      label: Text(_chipLabel(seasons[k].season, ready)),
-                      selected: k == _selected,
-                      onSelected: (_) => setState(() => _selected = k),
-                    ),
+                    itemBuilder: (_, k) => chip(k),
                   ),
                 ),
-                if (ready)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            curIdx >= 0
-                                ? '${curIdx + 1} / ${sel.files.length} · Autoplay next'
-                                : '${sel.files.length} episodes · Autoplay next',
-                            style: TextStyle(fontSize: 13, color: muted),
-                          ),
-                        ),
-                        CompactSwitch(
-                          key: const Key('autoplay-switch'),
-                          value: autoplay,
-                          onChanged: (v) => ref
-                              .read(playerSettingsProvider.notifier)
-                              .setAutoplayNext(v),
-                        ),
-                      ],
-                    ),
+              if (ready)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    pad,
+                    0,
+                    pad > 4 ? pad - 4 : 0,
+                    0,
                   ),
-                if (ready)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Wrap(
-                      spacing: 4,
-                      children: [
-                        TextButton.icon(
-                          icon: const Icon(Icons.playlist_play),
-                          label: const Text('Play season'),
-                          onPressed: () => guarded(
-                            () => actions.playSeason(
-                              context,
-                              repo,
-                              t,
-                              sel.season.id,
-                            ),
-                          ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          curIdx >= 0
+                              ? '${curIdx + 1} / ${sel.files.length} · Autoplay next'
+                              : '${sel.files.length} episodes · Autoplay next',
+                          style: TextStyle(fontSize: 13, color: muted),
                         ),
-                        TextButton.icon(
-                          icon: Icon(
-                            allWatched ? Icons.visibility_off : Icons.check,
-                          ),
-                          label: Text(
-                            allWatched
-                                ? 'Mark season unwatched'
-                                : 'Mark season watched',
-                          ),
-                          onPressed: () => guarded(
-                            () => repo.markTitleWatched(
-                              t.id,
-                              seasonId: sel.season.id,
-                              watched: !allWatched,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      CompactSwitch(
+                        key: const Key('autoplay-switch'),
+                        value: autoplay,
+                        onChanged: (v) => ref
+                            .read(playerSettingsProvider.notifier)
+                            .setAutoplayNext(v),
+                      ),
+                    ],
                   ),
-                Divider(color: tk.border),
-              ],
+                ),
+              if (ready)
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: pad > 8 ? pad - 8 : 0,
+                  ),
+                  child: Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.playlist_play),
+                        label: const Text('Play season'),
+                        onPressed: () => onPlaySeason(sel.season.id),
+                      ),
+                      TextButton.icon(
+                        icon: Icon(
+                          allWatched ? Icons.visibility_off : Icons.check,
+                        ),
+                        label: Text(
+                          allWatched
+                              ? 'Mark season unwatched'
+                              : 'Mark season watched',
+                        ),
+                        onPressed: () => guarded(
+                          () => ref
+                              .read(repositoryProvider)
+                              .markTitleWatched(
+                                t.id,
+                                seasonId: sel.season.id,
+                                watched: !allWatched,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(),
+            ],
+          ),
+        ),
+        SliverList.builder(
+          itemCount: shown,
+          itemBuilder: (context, i) {
+            if (!ready || sel.files.isEmpty) {
+              return stateRow(sel.season.episodeCount);
+            }
+            final f = sel.files[i];
+            return FileTile(
+              key: ValueKey('file-${f.id}'),
+              title: t,
+              file: f,
+              state: states[f.id],
+              current: resume?.id == f.id,
+              playing: playingId == f.id,
+              special: sel.season.number == 0,
+              siblings: sel.files.skip(i).toList(),
+              onPlay: () => onPlayFile(f),
             );
-          }
-          if (!ready || sel.files.isEmpty) {
-            return stateRow(sel.season.episodeCount);
-          }
-          final f = sel.files[i - 1];
-          return FileTile(
-            key: ValueKey('file-${f.id}'),
-            title: t,
-            file: f,
-            state: d.states[f.id],
-            current: resume?.id == f.id,
-            special: sel.season.number == 0,
-            siblings: sel.files.skipWhile((x) => x.id != f.id).toList(),
-          );
-        },
-      ),
+          },
+        ),
+      ],
     );
   }
 
   static String _chipLabel(Season s, bool ready) => !ready && s.episodeCount > 0
       ? '${seasonLabel(s)} (${s.episodeCount})'
       : seasonLabel(s);
+}
+
+/// A section heading with, for a mouse, a reload button (F5 does the same).
+class SectionHeading extends StatelessWidget {
+  const SectionHeading(this.text, {super.key, required this.onReload});
+  final String text;
+  final VoidCallback onReload;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = PagePad.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 12, pad > 8 ? pad - 8 : 0, 0),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            if (isPointer(context))
+              IconButton(
+                key: const Key('files-reload'),
+                tooltip: 'Reload files (F5)',
+                icon: const Icon(Icons.refresh),
+                onPressed: onReload,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

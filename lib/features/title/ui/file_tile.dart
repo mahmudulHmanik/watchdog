@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
+import 'package:watchdog/core/ui/actions_menu.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/browse/ui/format.dart';
 import 'package:watchdog/features/browse/ui/title_tile.dart';
@@ -59,8 +60,10 @@ class FileThumb extends StatelessWidget {
   }
 }
 
-/// One file/episode row: number (or '>' when [current]), thumb, name, meta,
-/// three-dot menu. Tap plays in-app (episodes: from here).
+/// One file/episode row: number (or '>' when [current], a play glyph when
+/// [playing]), thumb, name, meta, three-dot menu. Tap plays in-app (episodes:
+/// from here); long-press and the overflow button open the actions sheet,
+/// right-click and the Menu key the same entries as a menu.
 class FileTile extends ConsumerWidget {
   const FileTile({
     super.key,
@@ -68,19 +71,29 @@ class FileTile extends ConsumerWidget {
     required this.file,
     this.state,
     this.current = false,
+    this.playing = false,
     this.siblings = const [],
     this.special = false,
+    this.onPlay,
   });
   final MediaTitle title;
   final MediaFile file;
   final WatchState? state;
+
+  /// What Play would start next (Up next / Now playing in the meta line).
   final bool current;
+
+  /// This file is the one the page's player has loaded.
+  final bool playing;
 
   /// Episodes of the same season, for the "from here" sublabel.
   final List<MediaFile> siblings;
 
   /// Season 0 (specials): fallback title is `Special N`.
   final bool special;
+
+  /// A tap on a playable row. Null: through `PlayerActions` (`playInApp`).
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,6 +111,8 @@ class FileTile extends ConsumerWidget {
             ?size,
             'not playable',
           ].join(' · ')
+        : playing
+        ? ['Now playing', if (q != null) '${q}p', ?size].join(' · ')
         : watched
         ? 'Watched'
         : [
@@ -128,35 +143,40 @@ class FileTile extends ConsumerWidget {
             ),
           ].join(' · ')
         : file.name;
+    final highlighted = playing || current;
     final row = InkWell(
       onTap: file.playable
-          ? () => playInApp(context, ref, title: title, file: file)
+          ? (onPlay ?? () => playInApp(context, ref, title: title, file: file))
           : sheet,
       onLongPress: sheet,
       child: Container(
         constraints: const BoxConstraints(minHeight: 72),
-        decoration: BoxDecoration(
-          color: current ? t.hi : null,
-          border: Border(
-            left: BorderSide(
-              color: current ? accent : Colors.transparent,
-              width: 3,
-            ),
-          ),
-        ),
+        decoration: playing
+            ? t.selected(r: 8)
+            : BoxDecoration(
+                color: current ? t.hi : null,
+                border: Border(
+                  left: BorderSide(
+                    color: current ? accent : Colors.transparent,
+                    width: 3,
+                  ),
+                ),
+              ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
           children: [
             if (isEp)
               SizedBox(
                 width: 22,
-                child: Text(
-                  current ? '>' : '${file.episode ?? ''}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: current ? accent : cs.onSurfaceVariant,
-                  ),
-                ),
+                child: playing
+                    ? Icon(Icons.play_arrow, size: 16, color: accent)
+                    : Text(
+                        current ? '>' : '${file.episode ?? ''}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: current ? accent : cs.onSurfaceVariant,
+                        ),
+                      ),
               ),
             file.playable
                 ? FileThumb(state: state)
@@ -177,12 +197,12 @@ class FileTile extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: current ? accent : null,
+                      color: highlighted ? accent : null,
                     ),
                   ),
                   Row(
                     children: [
-                      if (watched)
+                      if (watched && !playing)
                         Padding(
                           padding: const EdgeInsets.only(right: 4),
                           child: Icon(
@@ -215,6 +235,19 @@ class FileTile extends ConsumerWidget {
         ),
       ),
     );
-    return row;
+    return Semantics(
+      selected: playing,
+      child: ContextMenuRegion(
+        actions: () => fileMenu(
+          context,
+          ref,
+          title: title,
+          file: file,
+          watched: watched,
+          siblings: siblings,
+        ),
+        child: row,
+      ),
+    );
   }
 }

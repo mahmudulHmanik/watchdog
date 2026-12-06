@@ -1,10 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
-import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/data/models.dart';
 import 'package:watchdog/features/search/search_providers.dart';
 import 'package:watchdog/tmdb/tmdb_models.dart';
@@ -31,7 +30,7 @@ FakeRepository tmdbRepo({bool data = true}) =>
 Future<ProviderContainer> openSearch(
   WidgetTester t,
   FakeRepository repo, {
-  ShapeMode shape = ShapeMode.box,
+  AppPalette palette = claudeDark,
   double width = 360,
   BrowseFilter? preset,
 }) async {
@@ -42,7 +41,7 @@ Future<ProviderContainer> openSearch(
     ProviderScope(
       overrides: [
         ...testOverrides(repo, FakePlatform()),
-        initialThemeProvider.overrideWithValue(ThemeSettings(shape: shape)),
+        initialThemeProvider.overrideWithValue(themeFor(palette)),
       ],
       child: const WatchdogApp(),
     ),
@@ -253,14 +252,14 @@ void main() {
     expect(find.text('Dune'), findsOneWidget);
   });
 
-  for (final shape in ShapeMode.values) {
-    testWidgets('360px no overflow with all TMDB state (${shape.name})', (
+  for (final palette in allPalettes) {
+    testWidgets('360px no overflow with all TMDB state (${palette.id})', (
       t,
     ) async {
       await openSearch(
         t,
         tmdbRepo(),
-        shape: shape,
+        palette: palette,
         preset: const BrowseFilter(
           personId: 10,
           genreIds: {18, 28, 878},

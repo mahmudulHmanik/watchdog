@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/data/repository.dart';
 import 'package:watchdog/features/downloads/ui/downloads_screen.dart';
@@ -68,7 +69,7 @@ final _runs = <List<String>>[];
 Future<void> _pump(
   WidgetTester t, {
   List<DownloadProgress>? items,
-  ShapeMode shape = ShapeMode.box,
+  AppPalette palette = claudeDark,
   Map<String, int> exitCodes = const {},
 }) async {
   _runs.clear();
@@ -76,7 +77,7 @@ Future<void> _pump(
   await t.pumpWidget(
     host(
       const DownloadsScreen(),
-      shape: shape,
+      palette: palette,
       overrides: [
         platformApiProvider.overrideWithValue(_platform),
         repositoryProvider.overrideWithValue(FakeRepository()),
@@ -191,11 +192,11 @@ void main() {
       WidgetTester t,
       Size size,
       bool columns,
-      ShapeMode shape,
+      AppPalette palette,
       double scale,
     ) async {
       useView(t, size, textScale: scale);
-      await _pump(t, shape: shape);
+      await _pump(t, palette: palette);
       expect(t.takeException(), isNull);
       expect(
         find.text('Status'),
@@ -226,18 +227,18 @@ void main() {
       expect(_platform.calls, isEmpty);
     }
 
-    for (final shape in ShapeMode.values) {
+    for (final palette in allPalettes) {
       for (final scale in [1.0, ...textScales]) {
         for (final (size, columns) in touch) {
           testWidgets(
-            'touch ${size.width}x${size.height} ${shape.name} x$scale',
-            (t) => check(t, size, columns, shape, scale),
+            'touch ${size.width}x${size.height} ${palette.id} x$scale',
+            (t) => check(t, size, columns, palette, scale),
           );
         }
         for (final (size, columns) in mouse) {
           testWidgets(
-            'pointer ${size.width}x${size.height} ${shape.name} x$scale',
-            (t) => check(t, size, columns, shape, scale),
+            'pointer ${size.width}x${size.height} ${palette.id} x$scale',
+            (t) => check(t, size, columns, palette, scale),
             variant: pointer,
           );
         }

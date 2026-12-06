@@ -17,7 +17,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/core/layout/adaptive.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
 import 'package:watchdog/core/theme/theme_store.dart';
@@ -177,8 +176,7 @@ Future<_Rig> _pump(
   WidgetTester t, {
   Size size = const Size(360, 800),
   double textScale = 1,
-  ShapeMode shape = ShapeMode.box,
-  AppPalette palette = everforest,
+  AppPalette palette = claudeDark,
   String? key,
   bool openTab = true,
   List<Override> extra = const [],
@@ -204,15 +202,11 @@ Future<_Rig> _pump(
         tabs: [FakeTab(0), FakeTab(1), FakeTab(2), SettingsScreen()],
         topSearch: FakeSearch(key: Key('top-search')),
       ),
-      shape: shape,
       palette: palette,
       overrides: [
         ...testOverrides(rig.repo, rig.platform, null, false, rig.player),
-        initialThemeProvider.overrideWithValue(
-          ThemeSettings(shape: shape, followSystem: false, palette: palette),
-        ),
-        // Never the real Omarchy files, key store or network.
-        omarchyLocatorProvider.overrideWithValue(null),
+        initialThemeProvider.overrideWithValue(themeFor(palette)),
+        // Never the real key store or network.
         tmdbSettingsStoreProvider.overrideWithValue(rig.tmdb),
         tmdbHttpClientProvider.overrideWithValue(
           MockClient((_) async => jsonResp({}, 404)),
@@ -352,13 +346,13 @@ Future<void> _matrix(
   WidgetTester t,
   Size size,
   double scale,
-  ShapeMode shape,
+  AppPalette palette,
 ) async {
   final rig = await _pump(
     t,
     size: size,
     textScale: scale,
-    shape: shape,
+    palette: palette,
     key: fakeKey,
     extra: [_failedSync],
   );
@@ -407,19 +401,31 @@ Future<void> _tabTo(WidgetTester t, Finder f) async {
   expect(_focusIn(t, f), isTrue, reason: 'reachable with Tab');
 }
 
-/// A 2 px accent border is drawn somewhere on or inside [f].
-bool _ringed(WidgetTester t, Finder f) => t
-    .widgetList<DecoratedBox>(
-      find.descendant(of: f, matching: find.byType(DecoratedBox)),
-    )
-    .any((d) {
-      final deco = d.decoration;
-      return d.position == DecorationPosition.foreground &&
-          deco is BoxDecoration &&
-          deco.border != null &&
-          deco.border!.top.width == 2 &&
-          deco.border!.top.color == everforest.accent;
-    });
+/// A 2 px accent border is drawn somewhere on or inside [f]: a foreground
+/// box (settings rows) or the outline of a Material shape (chips, buttons).
+bool _ringed(WidgetTester t, Finder f) =>
+    t
+        .widgetList<DecoratedBox>(
+          find.descendant(of: f, matching: find.byType(DecoratedBox)),
+        )
+        .any((d) {
+          final deco = d.decoration;
+          return d.position == DecorationPosition.foreground &&
+              deco is BoxDecoration &&
+              deco.border != null &&
+              deco.border!.top.width == 2 &&
+              deco.border!.top.color == claudeDark.accent;
+        }) ||
+    t
+        .widgetList<Material>(
+          find.descendant(of: f, matching: find.byType(Material)),
+        )
+        .any((m) {
+          final shape = m.shape;
+          return shape is OutlinedBorder &&
+              shape.side.width == 2 &&
+              shape.side.color == claudeDark.accent;
+        });
 
 /// The row whose [ListTile] has [key].
 Finder _ringAround(String key) => find
@@ -431,27 +437,25 @@ Finder _ringAround(String key) => find
 
 void main() {
   group('every page and panel, no layout errors', () {
-    for (final shape in ShapeMode.values) {
+    for (final palette in allPalettes) {
       for (final scale in textScales) {
         for (final size in touchSizes) {
-          testWidgets('touch $size x$scale ${shape.name}', (t) async {
-            await _matrix(t, size, scale, shape);
+          testWidgets('touch $size x$scale ${palette.id}', (t) async {
+            await _matrix(t, size, scale, palette);
           });
         }
         for (final size in pointerSizes) {
-          testWidgets('pointer $size x$scale ${shape.name}', (t) async {
-            await _matrix(t, size, scale, shape);
+          testWidgets('pointer $size x$scale ${palette.id}', (t) async {
+            await _matrix(t, size, scale, palette);
           }, variant: pointer);
         }
       }
     }
     for (final p in allPalettes) {
       testWidgets('palette ${p.id}', (t) async {
-        for (final shape in ShapeMode.values) {
-          await _pump(t, size: const Size(1280, 720), shape: shape, palette: p);
-          await _walk(t, SettingsPage.appearance);
-          expect(t.takeException(), isNull);
-        }
+        await _pump(t, size: const Size(1280, 720), palette: p);
+        await _walk(t, SettingsPage.appearance);
+        expect(t.takeException(), isNull);
       }, variant: pointer);
     }
   });
@@ -564,7 +568,7 @@ void main() {
         final rig = await _pump(t, size: size);
         expect(t.getSize(_list).width, 280);
         expect(find.byType(AppBar), findsNothing);
-        final block = t.getRect(find.byKey(const Key('palette-follow')));
+        final block = t.getRect(find.byKey(const Key('theme-choice')));
         expect(block.width, lessThanOrEqualTo(680));
         // Centred in the pane, under its heading.
         final pane = t.getRect(find.byType(AppearancePage));
@@ -706,12 +710,13 @@ void main() {
     testWidgets('the default page is only carried over once it was touched', (
       t,
     ) async {
-      final rig = await _pump(t, size: const Size(1280, 500));
-      await rig.resize(900, 500);
+      // Short enough that the (small) Appearance page scrolls.
+      final rig = await _pump(t, size: const Size(1280, 220));
+      await rig.resize(900, 220);
       expect(rig.content.canPop(), isFalse);
       expect(find.byType(AppearancePage), findsNothing);
       expect(_tile(SettingsPage.appearance), findsOneWidget);
-      await rig.resize(1280, 500);
+      await rig.resize(1280, 220);
       // Scrolled with the wheel.
       final wheel = TestPointer(7, PointerDeviceKind.mouse);
       wheel.hover(t.getCenter(find.byType(AppearancePage)));
@@ -720,7 +725,7 @@ void main() {
       final page = t.element(find.byType(AppearancePage));
       final at = _scroll(t, SettingsPage.appearance).pixels;
       expect(at, greaterThan(0));
-      await rig.resize(900, 500);
+      await rig.resize(900, 220);
       expect(rig.content.canPop(), isTrue);
       expect(t.element(find.byType(AppearancePage)), same(page));
       expect(_scroll(t, SettingsPage.appearance).pixels, at);
@@ -730,7 +735,7 @@ void main() {
       t,
     ) async {
       final rig = await _pump(t, size: const Size(1280, 800));
-      await _tabTo(t, find.byKey(const Key('palette-follow')));
+      await _tabTo(t, find.byKey(const Key('theme-system')));
       await rig.resize(900, 800);
       expect(rig.content.canPop(), isTrue);
       expect(find.byType(AppearancePage), findsOneWidget);
@@ -1084,12 +1089,18 @@ void main() {
       await _tabTo(t, _tile(SettingsPage.appearance));
       await press(t, LogicalKeyboardKey.enter);
       expect(find.byType(AppearancePage), findsOneWidget);
-      await _tabTo(t, find.byKey(const Key('palette-nord')));
-      expect(_ringed(t, find.byKey(const Key('palette-nord'))), isTrue);
+      await _tabTo(t, find.byKey(const Key('theme-dark')));
+      expect(_ringed(t, find.byKey(const Key('theme-dark'))), isTrue);
       await press(t, LogicalKeyboardKey.enter);
       await press(t, LogicalKeyboardKey.escape);
       expect(find.byType(AppearancePage), findsNothing);
-      expect(find.textContaining('Nord'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _tile(SettingsPage.appearance),
+          matching: find.text('Dark'),
+        ),
+        findsOneWidget,
+      );
     }, variant: pointer);
 
     testWidgets('the mouse shows a hand over a group', (t) async {
@@ -1144,35 +1155,44 @@ void main() {
       expect(find.text('note'), findsOneWidget);
     });
 
-    testWidgets('palettes: two a row, three where the pane allows', (t) async {
+    testWidgets('theme: three pills on a row, choosing marks the summary', (
+      t,
+    ) async {
       final rig = await _pump(t, size: const Size(1280, 800));
       int inFirstRow() {
-        final dark = [
-          for (final p in allPalettes)
-            if (p.dark) find.byKey(Key('palette-${p.id}')),
+        final pills = [
+          for (final c in ThemeChoice.values)
+            find.byKey(Key('theme-${c.name}')),
         ];
-        final top = t.getTopLeft(dark.first).dy;
-        return dark
-            .where((f) => f.evaluate().isNotEmpty && t.getTopLeft(f).dy == top)
-            .length;
+        final top = t.getTopLeft(pills.first).dy;
+        return pills.where((f) => t.getTopLeft(f).dy == top).length;
       }
 
       expect(inFirstRow(), 3);
       // Picking works in the pane and the choice is marked in the summary.
-      await t.tap(find.byKey(const Key('palette-nord')));
+      await t.tap(find.byKey(const Key('theme-dark')));
       await t.pumpAndSettle();
-      expect(rig.c.read(paletteProvider).id, 'nord');
+      expect(rig.c.read(paletteProvider).id, 'dark');
       expect(
         find.descendant(
           of: _tile(SettingsPage.appearance),
-          matching: find.textContaining('Nord'),
+          matching: find.text('Dark'),
         ),
         findsOneWidget,
       );
-      await rig.resize(400, 800);
-      await rig.systemBack();
+    });
+
+    testWidgets('theme: a phone at double text size wraps the pills', (
+      t,
+    ) async {
+      await _pump(t, size: const Size(360, 800), textScale: 2);
       await _open(t, SettingsPage.appearance);
-      expect(inFirstRow(), 2);
+      final tops = {
+        for (final c in ThemeChoice.values)
+          t.getTopLeft(find.byKey(Key('theme-${c.name}'))).dy,
+      };
+      expect(tops.length, greaterThan(1));
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('About: the TMDB logo is small, unstretched and not '

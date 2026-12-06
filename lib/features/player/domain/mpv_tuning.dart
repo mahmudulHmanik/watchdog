@@ -81,7 +81,7 @@ int bufferBytes({required bool android}) => (android ? 32 : 64) << 20;
 Future<void> applyStreamTuning(Player player) async {
   final p = player.platform;
   if (p is! NativePlayer) return;
-  const props = {
+  final props = {
     'network-timeout': '15',
     'cache': 'yes',
     'cache-secs': '60',
@@ -89,6 +89,13 @@ Future<void> applyStreamTuning(Player player) async {
     'stream-lavf-o':
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,'
         'reconnect_delay_max=5',
+    // Desktop: media_kit renders each frame on Flutter's raster thread. By
+    // default mpv_render_context_render() then sleeps up to 50 ms (the
+    // default of this option) until the frame is due, so every Flutter frame
+    // took ~30 ms to draw and the page stuttered on weak GPUs. With 0 it
+    // returns at once (measured on an i3-4130, 1080p HEVC: 26-31 ms -> 2 ms
+    // per call, no dropped frames, A/V sync unchanged).
+    if (!Platform.isAndroid) 'video-timing-offset': '0',
   };
   for (final e in props.entries) {
     try {

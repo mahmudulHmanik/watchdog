@@ -49,11 +49,11 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
-  Widget host(ImageStore s, Widget child, {ShapeMode shape = ShapeMode.box}) =>
+  Widget host(ImageStore s, Widget child, {AppPalette palette = claudeDark}) =>
       ProviderScope(
         overrides: [imageStoreProvider.overrideWithValue(s)],
         child: MaterialApp(
-          theme: buildTheme(everforest, shape),
+          theme: buildTheme(palette),
           home: Scaffold(body: child),
         ),
       );
@@ -120,8 +120,8 @@ void main() {
     expect(find.byType(AppImage), findsOneWidget);
   });
 
-  for (final shape in ShapeMode.values) {
-    testWidgets('TitleTile at 360 px, $shape: no overflow', (t) async {
+  for (final palette in allPalettes) {
+    testWidgets('TitleTile at 360 px, ${palette.id}: no overflow', (t) async {
       t.view.physicalSize = const Size(360, 740);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -134,7 +134,7 @@ void main() {
         posterUrl: _url,
         addedAt: DateTime(2020),
       );
-      await t.pumpWidget(host(store(), TitleTile(title), shape: shape));
+      await t.pumpWidget(host(store(), TitleTile(title), palette: palette));
       await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );

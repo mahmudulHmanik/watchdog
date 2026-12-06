@@ -4,10 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
-import 'package:watchdog/core/theme/app_theme.dart';
 import 'package:watchdog/core/theme/palettes.dart';
 import 'package:watchdog/core/theme/theme_providers.dart';
-import 'package:watchdog/core/theme/theme_store.dart';
 import 'package:watchdog/features/browse/ui/format.dart';
 import 'package:watchdog/platform/platform_api.dart';
 import 'package:watchdog/tmdb/tmdb_providers.dart';
@@ -21,8 +19,7 @@ late FakePlatform platform;
 Future<void> boot(
   WidgetTester t, {
   Size size = const Size(360, 740),
-  ShapeMode shape = ShapeMode.box,
-  AppPalette? palette,
+  AppPalette palette = claudeDark,
   Object? usageError,
   Completer<void>? gate,
 }) async {
@@ -39,13 +36,7 @@ Future<void> boot(
           FakeRepository(titles: [mkTitle(1, 'A'), mkTitle(2, 'B')]),
           platform,
         ),
-        initialThemeProvider.overrideWithValue(
-          ThemeSettings(
-            shape: shape,
-            followSystem: false,
-            palette: palette ?? everforest,
-          ),
-        ),
+        initialThemeProvider.overrideWithValue(themeFor(palette)),
         tmdbSettingsStoreProvider.overrideWithValue(MemoryTmdbSettingsStore()),
       ],
       child: const WatchdogApp(),
@@ -179,18 +170,16 @@ void main() {
     expect(row('index', '23 MB'), findsOneWidget);
   });
 
-  for (final shape in ShapeMode.values) {
-    for (final p in [tokyoNight, everforest, catppuccinLatte]) {
-      testWidgets('360 px, ${shape.name}, ${p.id}: no overflow', (t) async {
-        await boot(t, shape: shape, palette: p);
-        await openGroup(t, 'library');
-        expect(t.takeException(), isNull);
-        await t.scrollUntilVisible(
-          find.byKey(const Key('delete-downloads')),
-          200,
-        );
-        expect(t.takeException(), isNull);
-      });
-    }
+  for (final p in allPalettes) {
+    testWidgets('360 px, ${p.id}: no overflow', (t) async {
+      await boot(t, palette: p);
+      await openGroup(t, 'library');
+      expect(t.takeException(), isNull);
+      await t.scrollUntilVisible(
+        find.byKey(const Key('delete-downloads')),
+        200,
+      );
+      expect(t.takeException(), isNull);
+    });
   }
 }

@@ -3,14 +3,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:watchdog/app.dart';
 import 'package:watchdog/data/models.dart';
+import 'package:watchdog/features/player/ui/inline_player.dart';
+import 'package:watchdog/features/title/ui/file_tile.dart';
 import 'package:watchdog/platform/external_player.dart';
 
+import '../player/player_fakes.dart';
 import 'fakes.dart';
 
 Category cat(int id, String name) =>
     Category(id: id, sourceId: 1, name: name, url: 'http://h/$id/');
 
 late FakeActions actions;
+
+/// The in-page player is a fake: what the page starts shows in its control.
+late FakeInlinePlayers players;
+
+/// The row of a file in the page's list (the preview names the file too).
+Finder fileRow(String name) =>
+    find.descendant(of: find.byType(FileTile), matching: find.text(name));
+
+/// [text] in the open menu: the page's own chips say Play, Download and Copy
+/// link as well.
+Finder inSheet(String text) =>
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
 
 Future<(FakeRepository, FakePlatform)> boot(
   WidgetTester tester,
@@ -19,9 +34,13 @@ Future<(FakeRepository, FakePlatform)> boot(
   useTallView(tester);
   final platform = FakePlatform();
   actions = FakeActions();
+  players = FakeInlinePlayers();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: testOverrides(repo, platform, actions),
+      overrides: [
+        ...testOverrides(repo, platform, actions),
+        inlinePlayerBuilderProvider.overrideWithValue(players.builder),
+      ],
       child: const WatchdogApp(),
     ),
   );
@@ -161,40 +180,47 @@ void main() {
       expect(find.textContaining('1080p · MKV · 2.0 GB'), findsOneWidget);
       expect(find.textContaining('not playable'), findsOneWidget);
 
-      await tester.tap(find.text('Dune.1080p.mkv'));
+      expect(players.created, 0, reason: 'the page waits for Play');
+      await tester.tap(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      expect(actions.calls, ['file:11']); // row tap plays in-app
+      // A row tap plays in the page's own player.
+      expect(players.created, 1);
+      expect(players.control!.loads.single.current.id, 11);
+      expect(actions.calls, isEmpty);
 
-      await tester.longPress(find.text('Dune.1080p.mkv'));
+      // The menu's Play goes through the launcher.
+      await tester.longPress(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Play'));
+      await tester.tap(inSheet('Play'));
       await tester.pumpAndSettle();
-      expect(actions.calls, ['file:11', 'file:11']);
+      expect(actions.calls, ['file:11']);
 
-      await tester.longPress(find.text('Dune.1080p.mkv'));
+      await tester.longPress(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open in external player'));
+      await tester.tap(inSheet('Open in external player'));
       await tester.pumpAndSettle();
       expect(platform.opened.single.single.url, archive.url);
+      expect(players.control!.pauses, 1, reason: 'paused before the hand-off');
 
-      await tester.longPress(find.text('Dune.1080p.mkv'));
+      await tester.longPress(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Copy link'));
+      await tester.tap(inSheet('Copy link'));
       await tester.pumpAndSettle();
       expect(platform.copied, [archive.url]);
 
-      await tester.longPress(find.text('Dune.1080p.mkv'));
+      await tester.longPress(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Download'));
+      await tester.tap(inSheet('Download'));
       await tester.pumpAndSettle();
       expect(platform.downloads_, [archive.url]);
 
-      await tester.longPress(find.text('Dune.1080p.mkv'));
+      await tester.longPress(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Mark as watched'));
+      await tester.tap(inSheet('Mark as watched'));
       await tester.pumpAndSettle();
       expect(repo.watched[11], isTrue);
-      expect(find.text('Watched'), findsOneWidget);
+      // The row says Now playing while it plays; the page's chip has the mark.
+      expect(find.text('Mark unwatched'), findsOneWidget);
     });
 
     testWidgets('archive offers only copy and download; player error shown', (
@@ -206,21 +232,21 @@ void main() {
       );
       await tester.tap(find.text('Dune'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Dune.rar'));
+      await tester.tap(fileRow('Dune.rar'));
       await tester.pumpAndSettle();
-      expect(find.text('Open in external player'), findsNothing);
-      expect(find.text('Mark as watched'), findsNothing);
-      expect(find.text('Copy link'), findsOneWidget);
-      expect(find.text('Download'), findsOneWidget);
+      expect(inSheet('Open in external player'), findsNothing);
+      expect(inSheet('Mark as watched'), findsNothing);
+      expect(inSheet('Copy link'), findsOneWidget);
+      expect(inSheet('Download'), findsOneWidget);
       await tester.tapAt(const Offset(5, 5)); // dismiss
       await tester.pumpAndSettle();
 
       platform.openError = const ExternalPlayerException(
         ExternalPlayerError.noPlayer,
       );
-      await tester.longPress(find.text('Dune.1080p.mkv'));
+      await tester.longPress(fileRow('Dune.1080p.mkv'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open in external player'));
+      await tester.tap(inSheet('Open in external player'));
       await tester.pumpAndSettle();
       expect(find.text('No player installed'), findsOneWidget);
     });
